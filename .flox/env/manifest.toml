@@ -1,0 +1,9 @@
+version = 1
+
+# Dagger 1.0 beta for this workspace (system-wide stable stays on zerobrew).
+# Betas are not in nixpkgs; github:dagger/nix tracks them, pinned by commit.
+[install]
+dagger.flake = "github:dagger/nix/2a9c8528b8511a920c288e2e6e653bd9e9e80204#dagger"
+
+[options]
+systems = ["aarch64-darwin", "x86_64-darwin", "aarch64-linux", "x86_64-linux"]

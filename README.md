@@ -7,7 +7,8 @@ CI-platform adapters that only connect to a persistent Dagger engine. Same comma
 ## Toolchain
 
 - System: latest stable `dagger` from zerobrew.
-- This repository: `1.0.0-beta.33` from [`mise.toml`](mise.toml) (`mise install`); mise switches to it on `cd`.
+- This repository: `1.0.0-beta.33` from the Flox environment [`.flox/env/manifest.toml`](.flox/env/manifest.toml)
+  (`flox activate`); betas come from the `github:dagger/nix` flake, pinned by commit.
 
 ## Adopt in a repository
 
@@ -90,8 +91,8 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 
 - **Images** (toolchains, scanners, base images) resolve through registry mirrors in the engine's
   `engine.json` (`/etc/dagger/engine.json`), pointed at the proxy repositories (e.g. Artifact Keeper).
-  It is engine infrastructure, kept with the engine deployment in the homelab configs:
-  [`configs/dagger/engine.json`](../configs/dagger/engine.json) (registry mirrors, CA, GC, security).
+  It is engine infrastructure, deployed with the engine by GitOps:
+  [`gitops/values/dagger-engine/values.yaml`](../gitops/values/dagger-engine/values.yaml) (registry mirrors, CA, GC, security).
 - **Packages** go through `dag://ci-flow/{go,node,python}`, wired into the official modules' base settings,
   and through Dockerfile `ARG`s for image builds.
 - **Biome**: the module has no base container and a required `environment`, so it cannot read the registry
@@ -106,8 +107,8 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 
 - `_base/dagger.toml` — the preset: module pins, wiring, settings, `[env.ci]` gates.
 - Dependency updates (module pins, image digests, the Dagger version in every place) come from the
-  self-hosted Renovate bot; its rules are in [`configs/renovate/config.js`](../configs/renovate/config.js),
-  so no repository carries a `renovate.json`.
+  self-hosted Renovate bot, deployed by GitOps; its rules are in
+  [`gitops/values/renovate/values.yaml`](../gitops/values/renovate/values.yaml), so no repository carries a `renovate.json`.
 - `modules/ci-flow/` — toolchain containers with proxies; Trivy source scan; images built by the engine's
   Dockerfile frontend (no Docker daemon), scanned, SBOM'd, pushed multi-arch, signed with Cosign.
 - `templates/dagger.yml` — GitLab CI/CD component (`templates/` is GitLab's required layout).

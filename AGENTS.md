@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Dagger **1.0** (`1.0.0-beta.33` via [`mise.toml`](mise.toml); system `dagger` stays on stable).
+Dagger **1.0** (`1.0.0-beta.33` via Flox, [`.flox/env/manifest.toml`](.flox/env/manifest.toml); system `dagger` stays on stable).
 No `dagger.json`, blueprints, toolchains or `dagger call`: use `dagger.toml`, modules, `dagger api call`.
 
 ## Rules

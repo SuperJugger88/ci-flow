@@ -17,7 +17,7 @@ CI-platform adapters that only connect to a persistent Dagger engine. Same comma
 [[include]]
 source = "github.com/YOUR_ORG/ci-flow/_base@v2.0.0"
 
-# Rust with Cargo.toml at the root:
+# Rust (`dagger/rust` reads Cargo.toml from the git root, so the repository must be a Cargo workspace root):
 # [modules.rust]
 # check.skip = []
 # generate.skip = []
@@ -108,5 +108,22 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
   Dockerfile frontend (no Docker daemon), scanned, SBOM'd, pushed multi-arch, signed with Cosign.
 - `engine/engine.json` — registry mirrors, CA, GC and security for self-hosted engines.
 - `templates/dagger.yml` — GitLab CI/CD component (`templates/` is GitLab's required layout).
-- `.github/workflows/dagger.yml` — GitHub reusable workflow; `ci.yml` dogfoods it on the examples.
-- `examples/` — `go-service`, `rust-service`, `python-service`, `web-app`, `platform-monorepo`.
+- `.github/workflows/dagger.yml` — GitHub reusable workflow.
+- `.github/workflows/ci.yml` — dogfood: the root and the Go, Python and web examples through the reusable
+  workflow (`dagger -W <example>`); the Rust examples through `standalone`, as their own repositories.
+- `.github/zizmor.yml` — disables `self-repository`: it asks for `$/` in same-repo `uses:`, which actionlint rejects.
+- `scripts/check-standalone.sh` — copies an example into a temporary git repository together with `_base`,
+  `modules` and `dagger.lock`, then runs `dagger check`; the way to verify an example as a downstream repository.
+- `examples/` — `go-service`, `python-service`, `web-app`, `rust-service` (own `Cargo.toml`/`Cargo.lock`) and
+  `platform-monorepo` (Cargo workspace for `billing-rust`, plus Go, Python and web apps).
+
+## Verify
+
+```sh
+dagger -W . check --env ci
+for ex in examples/go-service examples/python-service examples/web-app; do dagger -W "$ex" check --env ci; done
+for ex in examples/rust-service examples/platform-monorepo; do scripts/check-standalone.sh "$ex" --env ci; done
+```
+
+Rust examples cannot run with plain `dagger -W <example>` inside this repository: `dagger/rust` resolves
+`Cargo.toml` at the git root, which here is not a Cargo workspace.

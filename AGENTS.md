@@ -18,5 +18,7 @@ No `dagger.json`, blueprints, toolchains or `dagger call`: use `dagger.toml`, mo
 
 ```sh
 dagger -W . check --env ci
-for ex in examples/*; do dagger -W "$ex" check --env ci; done
+for ex in examples/go-service examples/python-service examples/web-app; do dagger -W "$ex" check --env ci; done
+# Rust examples need Cargo.toml at the git root, so they run as their own repositories:
+for ex in examples/rust-service examples/platform-monorepo; do scripts/check-standalone.sh "$ex" --env ci; done
 ```

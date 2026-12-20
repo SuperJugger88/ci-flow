@@ -1,0 +1,3 @@
+rules:
+  self-repository:
+    disable: true # actionlint rejects `$/` and GitHub docs only define `./` for same-repo reusable workflows

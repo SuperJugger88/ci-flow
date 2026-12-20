@@ -20,13 +20,44 @@ jobs:
         workdir:
           - .
           - examples/go-service
-          - examples/rust-service
           - examples/python-service
           - examples/web-app
-          - examples/platform-monorepo
     uses: ./.github/workflows/dagger.yml
     with:
       engine: ${{ vars.DAGGER_ENGINE }}
       workdir: ${{ matrix.workdir }}
     permissions:
       contents: read
+
+  # dagger/rust needs Cargo.toml at the git root, so these run as their own repositories.
+  standalone:
+    strategy:
+      fail-fast: false
+      matrix:
+        example:
+          - examples/rust-service
+          - examples/platform-monorepo
+    runs-on: ubuntu-latest
+    container:
+      image: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65
+    permissions:
+      contents: read
+    env:
+      DAGGER_ENGINE: ${{ vars.DAGGER_ENGINE }}
+      DAGGER_NO_NAG: "1"
+      GOPROXY: ${{ vars.GOPROXY }}
+      GOSUMDB: ${{ vars.GOSUMDB }}
+      NPM_CONFIG_REGISTRY: ${{ vars.NPM_CONFIG_REGISTRY }}
+      UV_DEFAULT_INDEX: ${{ vars.UV_DEFAULT_INDEX }}
+      TRIVY_DB_REPOSITORY: ${{ vars.TRIVY_DB_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: dagger check
+        shell: bash
+        env:
+          EXAMPLE: ${{ matrix.example }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/check-standalone.sh "$EXAMPLE" --env ci

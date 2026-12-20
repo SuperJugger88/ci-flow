@@ -1,0 +1,96 @@
+# GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
+#
+#   include:
+#     - component: $CI_SERVER_FQDN/YOUR_GROUP/ci-flow/dagger@v2.0.0
+#       inputs:
+#         engine: tcp://dagger-engine.ci.svc:1234
+#         runner-tags: [dagger]
+#
+# The job only connects the CLI to a persistent engine (DAGGER_ENGINE); nothing is installed
+# at runtime. Package proxies come from CI/CD variables (GOPROXY, NPM_CONFIG_REGISTRY,
+# UV_DEFAULT_INDEX, TRIVY_DB_REPOSITORY), image mirrors from the engine's engine.json.
+spec:
+  inputs:
+    engine:
+      description: DAGGER_ENGINE address of the persistent engine, e.g. tcp://dagger-engine.ci.svc:1234 or kube-pod://dagger-engine-0?namespace=dagger.
+    image:
+      description: Job image carrying the Dagger CLI at the engine's version; point it at the internal registry when air-gapped.
+      default: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65
+    runner-tags:
+      description: Runner tags for every job.
+      type: array
+      default: []
+    environment:
+      description: Workspace environment overlay (`[env.<name>]` in dagger.toml).
+      default: ci
+    workdir:
+      description: Workspace directory relative to the repository root.
+      default: .
+    repository:
+      description: OCI repository images publish to; empty uses $CI_REGISTRY_IMAGE.
+      default: ""
+    check-stage:
+      default: test
+    publish-stage:
+      default: deploy
+---
+.dagger:
+  image:
+    name: $[[ inputs.image ]]
+    entrypoint: [""]
+  tags: $[[ inputs.runner-tags ]]
+  interruptible: true
+  retry:
+    max: 2
+    when: [runner_system_failure, stuck_or_timeout_failure]
+  variables:
+    DAGGER_ENGINE: $[[ inputs.engine ]]
+    DAGGER_NO_NAG: "1"
+  before_script:
+    - cd "$[[ inputs.workdir ]]"
+
+dagger-check:
+  extends: .dagger
+  stage: $[[ inputs.check-stage ]]
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - >-
+      dagger --progress=plain -W . check --env "$[[ inputs.environment ]]"
+      ${CI_MERGE_REQUEST_DIFF_BASE_SHA:+--since=$CI_MERGE_REQUEST_DIFF_BASE_SHA}
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+dagger-publish:
+  extends: .dagger
+  stage: $[[ inputs.publish-stage ]]
+  needs: [dagger-check]
+  interruptible: false
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  variables:
+    OCI_REPOSITORY: $[[ inputs.repository ]]
+  script:
+    - |
+      export OCI_REPOSITORY="${OCI_REPOSITORY:-$CI_REGISTRY_IMAGE}"
+      if [ -n "${COSIGN_KEY:-}" ]; then
+        set -- --cosign-key env://COSIGN_KEY --cosign-password env://COSIGN_PASSWORD
+      else
+        set -- --oidc-token env://SIGSTORE_ID_TOKEN
+      fi
+      if [ -n "${COSIGN_SIGNING_CONFIG:-}" ]; then
+        set -- "$@" --signing-config "$COSIGN_SIGNING_CONFIG"
+      fi
+      dagger --progress=plain -W . --env "$[[ inputs.environment ]]" \
+        api call ci-flow images publish \
+        --ref "$CI_COMMIT_REF_NAME" \
+        --source "$CI_PROJECT_URL" \
+        --registry-username "$CI_REGISTRY_USER" \
+        --registry-password env://CI_REGISTRY_PASSWORD \
+        "$@"
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

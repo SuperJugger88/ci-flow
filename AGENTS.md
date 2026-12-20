@@ -1,18 +1,22 @@
 # AGENTS.md
 
-Dagger **1.0** (`1.0.0-beta.33` via repo-local [`mise.toml`](mise.toml); system-wide `dagger` stays on stable `zerobrew`).
-Legacy 0.x `dagger.json`, Go blueprints/toolchains, `ci.services.json`, and `dagger call` are removed.
+Dagger **1.0** (`1.0.0-beta.33` via [`mise.toml`](mise.toml); system `dagger` stays on stable).
+No `dagger.json`, blueprints, toolchains or `dagger call`: use `dagger.toml`, modules, `dagger api call`.
 
-## Conventions
+## Rules
 
-- **Official & Daggerverse 1.0 first:** always prefer official `dagger/*` or native 1.0 Daggerverse modules over custom code. Pin every remote module in [`_base/dagger.toml`](_base/dagger.toml) to an immutable tag or commit SHA.
-- **Minimal in-house surface:** only [`modules/oci`](modules/oci) remains in-repo (`dagger-module.toml` with `[runtime] source = "dang"`, no separate `dang.toml`), delegating Dockerfile discovery and builds to `github.com/dagger/docker@v0.1.0`.
-- **Centralized configuration:** defaults and `[env.ci]` strict overlays live in `_base/dagger.toml`. CI files ([`.github/workflows/reusable-ci.yml`](.github/workflows/reusable-ci.yml), [`templates/ci.yml`](templates/ci.yml)) only bind runner events and secrets to `dagger check` / `dagger api call` — never interpolate `${{ ... }}` directly inside `run:` blocks (`zizmor` enforces this).
-- **Supply-chain hygiene:** pin container images in `.dang` by `tag@sha256:...`; Dockerfiles and Helm charts in `examples/` must run non-root and pass `hadolint` + Trivy `HIGH,CRITICAL` misconfig/CVE gates.
+- Official `dagger/*` modules first; pin every remote module in `_base/dagger.toml` to a tag or commit.
+- In-house code lives only in `modules/ci-flow` (Dang). Add to it only what no official module does.
+- Environment-specific values (proxies, registries, engine) come from the tools' standard environment
+  variables via `env://` settings — never literals in modules, Dockerfiles or CI files.
+- Nothing is installed at runtime: no `curl | sh`, `apk add` or Docker-in-Docker in CI or Dockerfiles.
+  CI jobs run in the engine image and connect to `DAGGER_ENGINE`.
+- Pin `.dang` images by `tag@sha256:...`. Example images run non-root and pass hadolint and Trivy HIGH/CRITICAL.
+- CI files pass inputs through `env:`, never `${{ }}` inside `run:` (zizmor checks this).
 
-## Verification
+## Verify
 
 ```sh
-mise x -- dagger check --env ci
-for ex in examples/*; do mise x -- dagger -W "$ex" check --env ci; done
+dagger -W . check --env ci
+for ex in examples/*; do dagger -W "$ex" check --env ci; done
 ```

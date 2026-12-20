@@ -21,5 +21,8 @@
 ["","oci-sha",["docker.io/hadolint/hadolint:v2.14.0-alpine"],"sha256:7aba693c1442eb31c0b015c129697cb3b6cb7da589d85c7562f9deb435a6657c"]
 ["","oci-sha",["docker.io/koalaman/shellcheck-alpine:v0.12.0"],"sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd"]
 ["","oci-sha",["docker.io/library/alpine:3.20"],"sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc"]
+["","oci-sha",["docker.io/library/golang:1.26-alpine"],"sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe"]
+["","oci-sha",["docker.io/library/node:24-alpine"],"sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"]
 ["","oci-sha",["docker.io/library/python:3.14-slim"],"sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76"]
+["","oci-sha",["ghcr.io/astral-sh/uv:python3.14-alpine"],"sha256:1c27a79f3dc2ff69be3df0ebc56ece6a417f6ff4b8af0235af081761a7015cd6"]
 ["","oci-sha",["ghcr.io/zizmorcore/zizmor:1.33.1"],"sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516"]

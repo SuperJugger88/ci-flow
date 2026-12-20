@@ -1,6 +1,0 @@
-[workspace]
-resolver = "2"
-members = [
-  "examples/rust-service",
-  "examples/platform-monorepo/services/billing-rust",
-]

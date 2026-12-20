@@ -1,0 +1,136 @@
+# Reusable workflow: run workspace checks and release images on a self-hosted Dagger engine.
+# Jobs run in the engine image (it carries the CLI) and only connect to DAGGER_ENGINE;
+# nothing is installed at runtime. Package proxies come from repository/org variables.
+name: dagger
+
+on:
+  workflow_call:
+    inputs:
+      engine:
+        description: DAGGER_ENGINE address of the persistent engine, e.g. tcp://dagger-engine.ci.svc:1234, or `cloud`.
+        type: string
+        required: true
+      image:
+        description: Job image carrying the Dagger CLI at the engine's version; point it at the internal registry when air-gapped.
+        type: string
+        default: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65
+      runs-on:
+        description: Runner labels as JSON, e.g. '["self-hosted", "dagger"]'.
+        type: string
+        default: '"ubuntu-latest"'
+      environment:
+        description: Workspace environment overlay (`[env.<name>]` in dagger.toml).
+        type: string
+        default: ci
+      workdir:
+        description: Workspace directory relative to the repository root.
+        type: string
+        default: .
+      publish:
+        description: Scan, push, sign and attest OCI images after the checks pass.
+        type: boolean
+        default: false
+      repository:
+        description: OCI repository images publish to; empty uses ghcr.io/<owner>/<repo>.
+        type: string
+        default: ""
+    secrets:
+      dagger-cloud-token:
+        required: false
+      registry-username:
+        required: false
+      registry-password:
+        required: false
+      cosign-key:
+        description: Cosign private key (PEM); empty signs keyless with the job's OIDC token.
+        required: false
+      cosign-password:
+        required: false
+
+permissions: {}
+
+env:
+  DAGGER_ENGINE: ${{ inputs.engine }}
+  DAGGER_CLOUD_TOKEN: ${{ secrets.dagger-cloud-token }}
+  DAGGER_NO_NAG: "1"
+  GOPROXY: ${{ vars.GOPROXY }}
+  GOSUMDB: ${{ vars.GOSUMDB }}
+  NPM_CONFIG_REGISTRY: ${{ vars.NPM_CONFIG_REGISTRY }}
+  UV_DEFAULT_INDEX: ${{ vars.UV_DEFAULT_INDEX }}
+  TRIVY_DB_REPOSITORY: ${{ vars.TRIVY_DB_REPOSITORY }}
+
+jobs:
+  check:
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    container:
+      image: ${{ inputs.image }} # zizmor: ignore[unpinned-images] caller-supplied, default is digest-pinned
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.workdir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: dagger check
+        env:
+          INPUT_ENV: ${{ inputs.environment }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          dagger --progress=plain -W . check --env "$INPUT_ENV" ${BASE_REF:+--since=origin/$BASE_REF}
+
+  publish:
+    if: inputs.publish
+    needs: [check]
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    container:
+      image: ${{ inputs.image }} # zizmor: ignore[unpinned-images] caller-supplied, default is digest-pinned
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      KEYLESS: ${{ secrets.cosign-key == '' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.workdir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Request Sigstore OIDC token
+        if: env.KEYLESS == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const token = await core.getIDToken('sigstore')
+            core.setSecret(token)
+            core.exportVariable('SIGSTORE_ID_TOKEN', token)
+      - name: Publish, sign and attest
+        env:
+          INPUT_ENV: ${{ inputs.environment }}
+          INPUT_REPOSITORY: ${{ inputs.repository }}
+          REGISTRY_USERNAME: ${{ secrets.registry-username || github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.registry-password || github.token }}
+          COSIGN_KEY: ${{ secrets.cosign-key }}
+          COSIGN_PASSWORD: ${{ secrets.cosign-password }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          export OCI_REPOSITORY="${INPUT_REPOSITORY:-ghcr.io/${GITHUB_REPOSITORY,,}}"
+          if [ -n "$COSIGN_KEY" ]; then
+            set -- --cosign-key env://COSIGN_KEY --cosign-password env://COSIGN_PASSWORD
+          else
+            set -- --oidc-token env://SIGSTORE_ID_TOKEN
+          fi
+          dagger --progress=plain -W . --env "$INPUT_ENV" \
+            api call ci-flow images publish \
+            --ref "$GITHUB_REF_NAME" \
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --registry-username "$REGISTRY_USERNAME" \
+            --registry-password env://REGISTRY_PASSWORD \
+            "$@"

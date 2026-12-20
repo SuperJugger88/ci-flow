@@ -1,12 +1,14 @@
-# Centralized Dagger 1.0 workspace preset.
-# Downstream repositories inherit everything with one block in their root `dagger.toml`:
+# ci-flow workspace preset. A repository inherits it with one block in its `dagger.toml`:
 #
 #   [[include]]
 #   source = "github.com/YOUR_ORG/ci-flow/_base@v2.0.0"
 #
-# Every auto-detected module activates only when its native project markers exist.
-# Override settings per key, disable a module with `check.skip = ["*"]`, or enable
-# stricter CI gates with `dagger check --env ci`.
+# Modules activate only where their project markers exist. Override any setting per key,
+# disable a module with `check.skip = ["*"]`, select strict gates with `--env ci`.
+#
+# Air-gapped: images resolve through the engine's registry mirrors (engine/engine.json);
+# packages through the proxies below, read from the tools' standard environment variables.
+# Unset variables keep upstream defaults, so the same preset works on a laptop.
 
 check-generated = true
 ignore = [
@@ -18,17 +20,38 @@ ignore = [
   "**/dist",
 ]
 
-# ── Go (official: dagger/go) ──────────────────────────────────────────────────
+# In-house layer: proxy-aware toolchains, Trivy source scan, image release.
+[modules.ci-flow]
+source = "../modules/ci-flow"
+
+[modules.ci-flow.settings]
+repository = "env://OCI_REPOSITORY"
+goproxy = "env://GOPROXY"
+gosumdb = "env://GOSUMDB"
+npmRegistry = "env://NPM_CONFIG_REGISTRY"
+pypiIndex = "env://UV_DEFAULT_INDEX"
+trivyDbRepository = "env://TRIVY_DB_REPOSITORY"
+
+# Go
 [modules.go]
 source = "github.com/dagger/go@v0.7.0"
+
+[modules.go.settings]
+downloads = "dag://ci-flow/go"
 
 [modules.golangci-lint]
 source = "github.com/dagger/go/golangci-lint@v0.7.0"
 
+[modules.golangci-lint.settings]
+base = "dag://ci-flow/go"
+
 [modules.staticcheck]
 source = "github.com/dagger/go/staticcheck@v0.7.0"
 
-# ── Python (official: dagger/python) ──────────────────────────────────────────
+[modules.staticcheck.settings]
+base = "dag://ci-flow/go"
+
+# Python (ruff ships as one binary in its image: no package index, no wiring)
 [modules.ruff]
 source = "github.com/dagger/python/ruff@917d0582e69d13400e75982f172bb993ee55f75f"
 
@@ -36,37 +59,51 @@ source = "github.com/dagger/python/ruff@917d0582e69d13400e75982f172bb993ee55f75f
 source = "github.com/dagger/python/pytest@917d0582e69d13400e75982f172bb993ee55f75f"
 
 [modules.pytest.settings]
-# Bundled dagger-pytest-otel imports removed opentelemetry.sdk._logs._internal on latest opentelemetry-sdk
+base = "dag://ci-flow/python"
+# Bundled dagger-pytest-otel imports opentelemetry.sdk._logs._internal, removed in current opentelemetry-sdk.
 tracing = false
 
 [modules.uv]
 source = "github.com/dagger/python/uv@917d0582e69d13400e75982f172bb993ee55f75f"
 
+[modules.uv.settings]
+base = "dag://ci-flow/python"
+
 [modules.ty]
 source = "github.com/dagger/python/ty@917d0582e69d13400e75982f172bb993ee55f75f"
 
-# ── JavaScript / TypeScript (official: dagger/biomejs, dagger/vitest) ─────────
+[modules.ty.settings]
+base = "dag://ci-flow/python"
+
+# JavaScript / TypeScript
+# biome has no base container and `environment` is required, so env:// cannot feed it the
+# registry without breaking unset environments; air-gapped repos set it in their own dagger.toml.
 [modules.biome]
 source = "github.com/dagger/biomejs@v0.2.0"
 
 [modules.vitest]
 source = "github.com/dagger/vitest@v1.7.0"
 
-# ── Rust (official: dagger/rust) ──────────────────────────────────────────────
-# `dagger/rust` expects `Cargo.toml` at the workspace root. Skipped by default so
-# non-Rust repos need zero config; Rust/Cargo-workspace repos enable it with:
+[modules.vitest.settings]
+baseImage = "dag://ci-flow/node"
+
+# Rust: needs Cargo.toml at the repository root, so it is opt-in:
 #   [modules.rust]
 #   check.skip = []
 #   generate.skip = []
+# Cargo has no environment override for source replacement; point crates.io at the
+# proxy in the repository's `.cargo/config.toml`.
 [modules.rust]
 source = "github.com/dagger/rust@2c1134a2554e2ebc796fcdfca33e936913105bbb"
 check.skip = ["*"]
 generate.skip = ["*"]
 
-# ── Containers, Compose, Helm, Shell & CI Security ────────────────────────────
+# Dockerfile lint (hadolint) and Compose validation. Images are built by ci-flow, with proxies.
 [modules.docker]
 source = "github.com/dagger/docker@v0.1.0"
+check.skip = ["**/build", "**/buildStage", "**/buildService"]
 
+# Shell, Helm, GitHub Actions
 [modules.shellcheck]
 source = "github.com/dagger/shellcheck@680bb890682c9b8faba3eee50a35c3e690a7b189"
 
@@ -76,14 +113,7 @@ source = "github.com/dagger/helm@b9590990219fc5c4e528eac69c51f8a42f06c013"
 [modules.zizmor]
 source = "github.com/typesafe-ai/daggerverse/zizmor@c767598f396c3ab3ccd59a1ee85a84da9c88b2f8"
 
-# ── Supply Chain & OCI Release ────────────────────────────────────────────────
-[modules.oci]
-source = "../modules/oci"
-
-[modules.oci.settings]
-repository = "env://OCI_REPOSITORY"
-
-# ── CI Environment Overlay (`dagger check --env ci`) ──────────────────────────
+# Strict gates: `dagger check --env ci`
 [env.ci.modules.go.settings]
 goflags = "-race"
 

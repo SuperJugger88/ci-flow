@@ -1,4 +1,6 @@
 FROM golang:1.27-alpine AS build
+ARG GOPROXY
+ARG GOSUMDB
 WORKDIR /src
 COPY go.mod ./
 RUN go mod download

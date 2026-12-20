@@ -1,4 +1,4 @@
-# Dogfood CI: validates the root preset/workflows and every standalone example workspace.
+# Dogfood: the preset and every example workspace, through the reusable workflow.
 name: ci
 
 on:
@@ -9,27 +9,24 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  preset:
-    uses: $/.github/workflows/reusable-ci.yml
-    permissions:
-      contents: read
-
-  examples:
+  dagger:
     strategy:
       fail-fast: false
       matrix:
         workdir:
+          - .
           - examples/go-service
           - examples/rust-service
           - examples/python-service
           - examples/web-app
           - examples/platform-monorepo
-    uses: $/.github/workflows/reusable-ci.yml
+    uses: ./.github/workflows/dagger.yml
     with:
+      engine: ${{ vars.DAGGER_ENGINE }}
       workdir: ${{ matrix.workdir }}
     permissions:
       contents: read

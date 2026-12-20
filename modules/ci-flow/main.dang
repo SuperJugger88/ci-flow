@@ -1,0 +1,348 @@
+pub description = "Org CI layer: proxy-aware toolchain containers for official modules, and OCI image release (Trivy gate, SPDX SBOM, multi-arch publish, Cosign)"
+
+"""
+The in-house part of ci-flow. Everything else comes from official modules.
+
+Package proxy settings are optional: empty keeps each tool's upstream default.
+They reach official modules through wiring (`base = "dag://ci-flow/go"`) and
+Dockerfile builds as build args, so one setting serves checks and releases.
+"""
+type CiFlow {
+  """
+  Go module proxy (GOPROXY), e.g. `https://artifacts.internal/api/go/go-remote,off`.
+  """
+  goproxy: String! = ""
+
+  """
+  Go checksum database (GOSUMDB), e.g. `sum.golang.org https://artifacts.internal/api/go/sumdb`, or `off`.
+  """
+  gosumdb: String! = ""
+
+  """
+  npm registry (NPM_CONFIG_REGISTRY), e.g. `https://artifacts.internal/api/npm/npm-remote/`.
+  """
+  npmRegistry: String! = ""
+
+  """
+  Python package index (UV_DEFAULT_INDEX, PIP_INDEX_URL), e.g. `https://artifacts.internal/api/pypi/pypi-remote/simple`.
+  """
+  pypiIndex: String! = ""
+
+  """
+  Go toolchain for the lint containers; tests still follow each go.mod.
+  """
+  goVersion: String! = "1.26"
+
+  """
+  Node.js major version of the Node toolchain container.
+  """
+  nodeVersion: String! = "24"
+
+  """
+  Python version of the Python + uv toolchain container.
+  """
+  pythonVersion: String! = "3.14"
+
+  """
+  Base OCI repository images publish to, e.g. `registry.internal/platform`.
+  A Dockerfile at `.` publishes to `<repository>`; one in `services/auth` to `<repository>/auth`.
+  """
+  repository: String! = ""
+
+  """
+  Target platforms of the multi-arch image index.
+  """
+  platforms: [String!]! = ["linux/amd64", "linux/arm64"]
+
+  """
+  Vulnerability severities that fail workspace and image scans.
+  """
+  severity: String! = "HIGH,CRITICAL"
+
+  """
+  Fail only on vulnerabilities that have an upstream fix.
+  """
+  ignoreUnfixed: Boolean! = true
+
+  """
+  Trivy vulnerability DB repository; set to an internal mirror of `ghcr.io/aquasecurity/trivy-db` when air-gapped.
+  """
+  trivyDbRepository: String! = ""
+
+  let proxyEnv: [[String!]!]! {
+    [
+      ["GOPROXY", goproxy],
+      ["GOSUMDB", gosumdb],
+      ["NPM_CONFIG_REGISTRY", npmRegistry],
+      ["UV_DEFAULT_INDEX", pypiIndex],
+      ["PIP_INDEX_URL", pypiIndex],
+    ].filter { kv => kv[1] != "" }
+  }
+
+  let withProxies(ctr: Container!): Container! {
+    proxyEnv.reduce(ctr) { c, kv => c.withEnvVariable(kv[0] ?? "", kv[1] ?? "") }
+  }
+
+  """
+  Go toolchain with the package proxy, for `dagger/go` downloads and Go linters.
+  """
+  go: Container! {
+    withProxies(container.from("golang:" + goVersion + "-alpine"))
+  }
+
+  """
+  Node.js toolchain with the npm registry, for `dagger/vitest`.
+  """
+  node: Container! {
+    withProxies(container.from("node:" + nodeVersion + "-alpine"))
+  }
+
+  """
+  Python + uv toolchain with the package index, for `dagger/python` modules.
+  uv never downloads interpreters: the image ships one.
+  """
+  python: Container! {
+    withProxies(container.from("ghcr.io/astral-sh/uv:python" + pythonVersion + "-alpine"))
+      .withEnvVariable("UV_PYTHON_DOWNLOADS", "never")
+  }
+
+  let trivy: Container! {
+    let db = if (trivyDbRepository != "") { [["TRIVY_DB_REPOSITORY", trivyDbRepository]] } else { [] }
+    db.reduce(
+      container
+        .from("aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36")
+        .withMountedCache("/root/.cache/trivy", cacheVolume("trivy"), sharing: CacheSharingMode.LOCKED)
+        .withWorkdir("/scan")
+    ) { c, kv => c.withEnvVariable(kv[0] ?? "", kv[1] ?? "") }
+  }
+
+  let trivyGate: [String!]! {
+    let unfixed = if (ignoreUnfixed) { ["--ignore-unfixed"] } else { [] }
+    ["--exit-code=1", "--no-progress", "--severity=" + severity] + unfixed
+  }
+
+  """
+  Scan workspace lockfiles, manifests, IaC/Helm/Dockerfiles and sources for CVEs,
+  leaked secrets and misconfigurations.
+  """
+  scanSource(ws: Workspace!): Void @check @cache(ttl: "12h") {
+    trivy
+      .withMountedDirectory(".", ws.directory(".", gitignore: true))
+      .withExec(["trivy", "fs", "--scanners=vuln,secret,misconfig"] + trivyGate + ["."])
+      .sync
+    null
+  }
+
+  """
+  Scan a container image for OS and library CVEs.
+  """
+  scanContainer(image: Container!): Void @cache(ttl: "12h") {
+    trivy
+      .withMountedFile("image.tar", image.asTarball)
+      .withExec(["trivy", "image", "--input=image.tar"] + trivyGate)
+      .sync
+    null
+  }
+
+  """
+  OCI images: one per Dockerfile at or below the working directory.
+  """
+  images(ws: Workspace!): Images! {
+    Images(paths: ws.findRoots(markers: ["Dockerfile"], exclude: ["**/node_modules/**", "**/target/**", "**/.venv/**"]), tool: self)
+  }
+
+  """
+  Deterministic tags for a Git ref:
+  - `v1.2.3` -> `1.2.3`, `1.2`, `1`, `latest`
+  - `v1.2.3-rc.1` -> `1.2.3-rc.1`
+  - branch / other ref -> `<sanitized-ref>`, `sha-<12-char-commit>`
+  """
+  tags(ws: Workspace!, ref: String!): [String!]! {
+    let semver = ref.match(`^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$`)
+    if (semver != null) {
+      let major = semver.captures[0] ?? ""
+      let minor = major + "." + (semver.captures[1] ?? "")
+      let patch = minor + "." + (semver.captures[2] ?? "")
+      let pre = semver.captures[3] ?? ""
+      if (pre != "") { [patch + pre] } else { [patch, minor, major, "latest"] }
+    } else {
+      let sha = ws.git.head.commitSha.split("").takeFirst(12).join("")
+      [ref.replaceMatches(`[^A-Za-z0-9_.-]`, with: "-"), "sha-" + sha]
+    }
+  }
+}
+
+"""
+OCI images, keyed by Dockerfile directory.
+"""
+type Images @collection {
+  """
+  Dockerfile directories relative to the workspace root.
+  """
+  paths: [String!]! @keys
+
+  let tool: CiFlow!
+
+  """
+  The image built from this directory.
+  """
+  image(path: String!): Image! @get {
+    Image(path: path, tool: tool)
+  }
+
+  """
+  Scan, push multi-arch indexes, sign and attest SPDX SBOMs for all selected images.
+  """
+  publish(
+    ws: Workspace!,
+    ref: String!,
+    source: String = null,
+    registryUsername: String = null,
+    registryPassword: Secret = null,
+    cosignKey: Secret = null,
+    cosignPassword: Secret = null,
+    oidcToken: Secret = null,
+    signingConfig: File = null,
+  ): [String!]! @cache(policy: FunctionCachePolicy.NEVER) {
+    paths.map { p =>
+      image(p).publish(
+        ws: ws,
+        ref: ref,
+        source: source,
+        registryUsername: registryUsername,
+        registryPassword: registryPassword,
+        cosignKey: cosignKey,
+        cosignPassword: cosignPassword,
+        oidcToken: oidcToken,
+        signingConfig: signingConfig,
+      )
+    }
+  }
+}
+
+"""
+An OCI image built natively by the engine from a Dockerfile.
+"""
+type Image {
+  """
+  Dockerfile directory relative to the workspace root.
+  """
+  path: String!
+
+  let tool: CiFlow!
+
+  """
+  Target repository: `<repository>` at `.`, else `<repository>/<leaf-dir>`.
+  """
+  name: String! {
+    if (tool.repository == "") {
+      raise "ci-flow: set the repository setting (OCI_REPOSITORY), e.g. registry.internal/platform"
+    }
+    if (path == ".") { tool.repository } else { tool.repository + "/" + path.split("/").takeLast(1).join("") }
+  }
+
+  """
+  Build with the engine's Dockerfile frontend; package proxies arrive as build args.
+  """
+  build(ws: Workspace!, platform: String = null): Container! {
+    let args = tool.proxyEnv.map { kv => BuildArg(name: kv[0] ?? "", value: kv[1] ?? "") }
+    let context = ws.directory(path, gitignore: true)
+    if (platform == null) {
+      context.dockerBuild(buildArgs: args)
+    } else {
+      context.dockerBuild(platform: platform :: Platform!, buildArgs: args)
+    }
+  }
+
+  """
+  Fail on OS or package CVEs in the built image at the configured severity.
+  """
+  scan(ws: Workspace!): Void @check {
+    tool.scanContainer(build(ws))
+  }
+
+  """
+  SPDX JSON SBOM of the built image (Syft).
+  """
+  sbom(ws: Workspace!): File! {
+    container
+      .from("anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03")
+      .withMountedFile("/image.tar", build(ws).asTarball)
+      .withExec(["/syft", "scan", "oci-archive:/image.tar", "--output", "spdx-json=/sbom.spdx.json"])
+      .file("/sbom.spdx.json")
+  }
+
+  """
+  Gate on the image scan, publish the multi-arch index under every tag of `ref`,
+  then sign the digest and attest the SBOM with Cosign (key or keyless OIDC).
+  `signingConfig` points Cosign at private Sigstore services when air-gapped.
+  """
+  publish(
+    ws: Workspace!,
+    ref: String!,
+    source: String = null,
+    registryUsername: String = null,
+    registryPassword: Secret = null,
+    cosignKey: Secret = null,
+    cosignPassword: Secret = null,
+    oidcToken: Secret = null,
+    signingConfig: File = null,
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    scan(ws)
+    let host = name.split("/")[0] ?? ""
+    let labels = [
+      ["org.opencontainers.image.revision", ws.git.head.commitSha],
+      ["org.opencontainers.image.version", ref],
+      ["org.opencontainers.image.source", source ?? ""],
+    ].filter { kv => kv[1] != "" }
+    let variants = tool.platforms.map { p =>
+      labels.reduce(build(ws, platform: p)) { ctr, kv =>
+        ctr.withLabel(kv[0] ?? "", kv[1] ?? "").withAnnotation(kv[0] ?? "", kv[1] ?? "")
+      }
+    }
+    let first = variants[0]
+    if (first == null) {
+      raise "ci-flow: platforms is empty"
+    }
+    let pusher = if (registryUsername != null and registryPassword != null) { first.withRegistryAuth(host, registryUsername, registryPassword) } else { first }
+    let digests = tool.tags(ws, ref).map { tag =>
+      pusher.publish(name + ":" + tag, platformVariants: variants.dropFirst(1))
+    }
+    let digest = digests[0] ?? ""
+    if (cosignKey != null or oidcToken != null) {
+      let base = container
+        .from("ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d")
+        .withEnvVariable("COSIGN_YES", "true")
+        .withMountedFile("/sbom.spdx.json", sbom(ws))
+      let withAuth = if (registryUsername != null and registryPassword != null) {
+        let auth = (registryUsername + ":" + registryPassword.plaintext).toBase64
+        base
+          .withEnvVariable("DOCKER_CONFIG", "/docker")
+          .withMountedSecret("/docker/config.json", setSecret("ci-flow-cosign-auth-" + host, `{"auths":{"${host}":{"auth":"${auth}"}}}`))
+      } else {
+        base
+      }
+      let withConfig = if (signingConfig != null) {
+        withAuth.withMountedFile("/signing-config.json", signingConfig)
+      } else {
+        withAuth
+      }
+      let signer = if (cosignKey != null) {
+        withConfig
+          .withSecretVariable("COSIGN_KEY", cosignKey)
+          .withSecretVariable("COSIGN_PASSWORD", cosignPassword ?? setSecret("ci-flow-cosign-empty-password", ""))
+      } else if (oidcToken != null) {
+        withConfig.withSecretVariable("SIGSTORE_ID_TOKEN", oidcToken)
+      } else {
+        withConfig
+      }
+      let flags = (if (cosignKey != null) { ["--key=env://COSIGN_KEY"] } else { [] })
+        + (if (signingConfig != null) { ["--signing-config=/signing-config.json"] } else { [] })
+      signer
+        .withExec(["/ko-app/cosign", "sign"] + flags + [digest])
+        .withExec(["/ko-app/cosign", "attest", "--type=spdxjson", "--predicate=/sbom.spdx.json"] + flags + [digest])
+        .sync
+    }
+    digest
+  }
+}

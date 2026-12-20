@@ -7,3 +7,41 @@ source = "modules/examples"
 
 [env.ci.modules.examples.settings]
 environment = "ci"
+
+# The root has no projects of its own: everything these modules find is under examples/,
+# which `examples` already checks. The root keeps zizmor, shellcheck and the repo-wide source scan.
+[modules.go]
+check.skip = ["*"]
+
+[modules.golangci-lint]
+check.skip = ["*"]
+
+[modules.staticcheck]
+check.skip = ["*"]
+
+[modules.ruff]
+check.skip = ["*"]
+
+[modules.pytest]
+check.skip = ["*"]
+
+[modules.uv]
+check.skip = ["*"]
+
+[modules.ty]
+check.skip = ["*"]
+
+[modules.biome]
+check.skip = ["*"]
+
+[modules.vitest]
+check.skip = ["*"]
+
+[modules.docker]
+check.skip = ["*"]
+
+[modules.helm]
+check.skip = ["*"]
+
+[modules.ci-flow]
+check.skip = ["images/**"]

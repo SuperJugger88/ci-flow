@@ -112,7 +112,9 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 - `modules/examples/` — dogfood only, enabled in the root `dagger.toml`: one check per `examples/*`
   directory with a `dagger.toml`. It turns the example into its own workspace (`Directory.asWorkspace`)
   with this checkout's `_base/dagger.toml`, `modules/ci-flow` and `dagger.lock`, then runs all of that workspace's checks:
-  exactly what a downstream repository gets, with the preset from the current branch.
+  exactly what a downstream repository gets, with the preset from the current branch. The root
+  `dagger.toml` sets `check.skip` on the project modules, so the root itself runs only zizmor, shellcheck,
+  the repo-wide source scan and the examples; `dagger generate` at the root still covers examples.
 - `.github/workflows/ci.yml` — dogfood: `dagger check` at the root through the reusable workflow.
 - `.github/zizmor.yml` — disables `self-repository`: it asks for `$/` in same-repo `uses:`, which actionlint rejects.
 - `examples/` — `go-service`, `python-service`, `web-app`, `rust-service` (own `Cargo.toml`/`Cargo.lock`) and

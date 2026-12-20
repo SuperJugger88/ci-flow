@@ -7,8 +7,7 @@ CI-platform adapters that only connect to a persistent Dagger engine. Same comma
 ## Toolchain
 
 - System: latest stable `dagger` from zerobrew.
-- This repository: `1.0.0-beta.33` from the Flox environment [`.flox/env/manifest.toml`](.flox/env/manifest.toml)
-  (`flox activate`); betas come from the `github:dagger/nix` flake, pinned by commit.
+- This repository: `1.0.0-beta.33` from [`mise.toml`](mise.toml) (`mise install`); mise switches to it on `cd`.
 
 ## Adopt in a repository
 

@@ -1,0 +1,79 @@
+pub description = "Checks every example as its own repository, with this checkout's preset and modules"
+
+"""
+Runs each example's workspace checks the way a downstream repository would:
+the example directory becomes the workspace root (dagger/rust reads Cargo.toml
+from there), with the preset, `modules/ci-flow` and `dagger.lock` from this checkout.
+An `[[include]]` cannot leave the workspace root, so `-W examples/<name>` alone cannot do this.
+"""
+type Examples {
+  """
+  Workspace config environment for the examples' checks, e.g. `ci`.
+  """
+  environment: String! = ""
+
+  """
+  Example repositories: every directory under `examples/` with a `dagger.toml`.
+  """
+  repos(ws: Workspace!): ExampleRepos! {
+    let paths = ws.findRoots(start: "examples", markers: ["dagger.toml"]).filter { p => p.hasPrefix("examples/") }
+    ExampleRepos(paths: paths, tool: self)
+  }
+}
+
+"""
+Example repositories, keyed by directory.
+"""
+type ExampleRepos @collection {
+  """
+  Example directories relative to the workspace root.
+  """
+  paths: [String!]! @keys
+
+  let tool: Examples!
+
+  """
+  The example in this directory.
+  """
+  repo(path: String!): ExampleRepo! @get {
+    ExampleRepo(path: path, tool: tool)
+  }
+}
+
+"""
+One example checked as a standalone repository.
+"""
+type ExampleRepo {
+  """
+  Example directory relative to the workspace root.
+  """
+  path: String!
+
+  let tool: Examples!
+
+  """
+  The example as a repository root: its own files, plus only the preset and module it includes,
+  so the example's own checks see nothing else of this repository.
+  """
+  workspace(ws: Workspace!): Workspace! {
+    let config = ws.file(path + "/dagger.toml").contents.replaceMatches(`"(\.\./)+_base"`, with: "\".ci-flow/_base\"")
+    let repo = ws.directory(path, gitignore: true)
+      .withFile(".ci-flow/_base/dagger.toml", ws.file("_base/dagger.toml"))
+      .withDirectory(".ci-flow/modules/ci-flow", ws.directory("modules/ci-flow"))
+      .withFile("dagger.lock", ws.file("dagger.lock"))
+      .withNewFile("dagger.toml", config)
+      .asWorkspace
+    if (tool.environment == "") { repo } else { repo.withConfigEnvironment(tool.environment) }
+  }
+
+  """
+  Run every check of the example's workspace.
+  """
+  check(ws: Workspace!): Void @check {
+    let failed = workspace(ws).artifacts.filterTypes(types: ["Check"]).asChecks.{{pass, assertion, error.{{message}}}}.filter { c => !c.pass }
+    if (failed != []) {
+      raise path + ": " + failed.map { c => (c.assertion ?? "check") + ": " + (c.error.message ?? "failed") }.join("\n")
+    }
+    null
+  }
+}

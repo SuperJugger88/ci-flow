@@ -1,2 +1,9 @@
 [[include]]
 source = "_base"
+
+# Dogfood only: every example checked as its own repository.
+[modules.examples]
+source = "modules/examples"
+
+[env.ci.modules.examples.settings]
+environment = "ci"

@@ -109,21 +109,21 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 - `engine/engine.json` — registry mirrors, CA, GC and security for self-hosted engines.
 - `templates/dagger.yml` — GitLab CI/CD component (`templates/` is GitLab's required layout).
 - `.github/workflows/dagger.yml` — GitHub reusable workflow.
-- `.github/workflows/ci.yml` — dogfood: the root and the Go, Python and web examples through the reusable
-  workflow (`dagger -W <example>`); the Rust examples through `standalone`, as their own repositories.
+- `modules/examples/` — dogfood only, enabled in the root `dagger.toml`: one check per `examples/*`
+  directory with a `dagger.toml`. It turns the example into its own workspace (`Directory.asWorkspace`)
+  with this checkout's `_base/dagger.toml`, `modules/ci-flow` and `dagger.lock`, then runs all of that workspace's checks:
+  exactly what a downstream repository gets, with the preset from the current branch.
+- `.github/workflows/ci.yml` — dogfood: `dagger check` at the root through the reusable workflow.
 - `.github/zizmor.yml` — disables `self-repository`: it asks for `$/` in same-repo `uses:`, which actionlint rejects.
-- `scripts/check-standalone.sh` — copies an example into a temporary git repository together with `_base`,
-  `modules` and `dagger.lock`, then runs `dagger check`; the way to verify an example as a downstream repository.
 - `examples/` — `go-service`, `python-service`, `web-app`, `rust-service` (own `Cargo.toml`/`Cargo.lock`) and
   `platform-monorepo` (Cargo workspace for `billing-rust`, plus Go, Python and web apps).
 
 ## Verify
 
 ```sh
-dagger -W . check --env ci
-for ex in examples/go-service examples/python-service examples/web-app; do dagger -W "$ex" check --env ci; done
-for ex in examples/rust-service examples/platform-monorepo; do scripts/check-standalone.sh "$ex" --env ci; done
+dagger check --env ci                                    # preset + every example as its own repository
+dagger check --env ci 'dag://#ExamplesExampleRepo.check&examples-example-repo=examples/rust-service'
 ```
 
-Rust examples cannot run with plain `dagger -W <example>` inside this repository: `dagger/rust` resolves
-`Cargo.toml` at the git root, which here is not a Cargo workspace.
+Examples are not checked with `dagger -W examples/<name>`: an `[[include]]` cannot leave the workspace root,
+and `dagger/rust` reads `Cargo.toml` from the workspace root, not from the example directory.

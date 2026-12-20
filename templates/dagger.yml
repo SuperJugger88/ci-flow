@@ -23,9 +23,6 @@ spec:
     environment:
       description: Workspace environment overlay (`[env.<name>]` in dagger.toml).
       default: ci
-    workdir:
-      description: Workspace directory relative to the repository root.
-      default: .
     repository:
       description: OCI repository images publish to; empty uses $CI_REGISTRY_IMAGE.
       default: ""
@@ -46,8 +43,6 @@ spec:
   variables:
     DAGGER_ENGINE: $[[ inputs.engine ]]
     DAGGER_NO_NAG: "1"
-  before_script:
-    - cd "$[[ inputs.workdir ]]"
 
 dagger-check:
   extends: .dagger

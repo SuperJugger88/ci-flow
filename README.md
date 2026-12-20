@@ -105,7 +105,9 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 ## Layout
 
 - `_base/dagger.toml` — the preset: module pins, wiring, settings, `[env.ci]` gates.
-- `_base/renovate.json` — Renovate rules for Dagger TOML refs and `.dang` image digests (until Renovate supports them natively).
+- Dependency updates (module pins, image digests, the Dagger version in every place) come from the
+  self-hosted Renovate bot; its rules are in [`configs/renovate/config.js`](../configs/renovate/config.js),
+  so no repository carries a `renovate.json`.
 - `modules/ci-flow/` — toolchain containers with proxies; Trivy source scan; images built by the engine's
   Dockerfile frontend (no Docker daemon), scanned, SBOM'd, pushed multi-arch, signed with Cosign.
 - `templates/dagger.yml` — GitLab CI/CD component (`templates/` is GitLab's required layout).

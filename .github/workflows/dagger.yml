@@ -22,10 +22,6 @@ on:
         description: Workspace environment overlay (`[env.<name>]` in dagger.toml).
         type: string
         default: ci
-      workdir:
-        description: Workspace directory relative to the repository root.
-        type: string
-        default: .
       publish:
         description: Scan, push, sign and attest OCI images after the checks pass.
         type: boolean
@@ -69,7 +65,6 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: ${{ inputs.workdir }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,7 +93,6 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: ${{ inputs.workdir }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

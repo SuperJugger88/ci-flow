@@ -1,54 +1,95 @@
-# Shared CI workspace. A repository inherits it with one include in its own dagger.toml:
+# Centralized Dagger 1.0 workspace preset.
+# Downstream repositories inherit everything with one block in their root `dagger.toml`:
 #
 #   [[include]]
-#   source = "github.com/YOUR_ORG/ci-templates/_base@v2.0.0"
+#   source = "github.com/YOUR_ORG/ci-flow/_base@v2.0.0"
 #
-# Each module only acts where its project markers exist (go.mod, .golangci.yml,
-# pyproject.toml, biome.json, vitest.config.*, Cargo.toml, Dockerfile), so this one
-# preset serves a single-service repo and a polyglot monorepo alike. Override any
-# setting below in the including dagger.toml; disable a module with check.skip = ["*"].
+# Every auto-detected module activates only when its native project markers exist.
+# Override settings per key, disable a module with `check.skip = ["*"]`, or enable
+# stricter CI gates with `dagger check --env ci`.
 
-# Go
+check-generated = true
+ignore = [
+  "**/.git",
+  "**/node_modules",
+  "**/target",
+  "**/.venv",
+  "**/__pycache__",
+  "**/dist",
+]
+
+# ── Go (official: dagger/go) ──────────────────────────────────────────────────
 [modules.go]
 source = "github.com/dagger/go@v0.7.0"
 
 [modules.golangci-lint]
 source = "github.com/dagger/go/golangci-lint@v0.7.0"
 
-[modules.govulncheck]
-source = "../modules/govulncheck"
+[modules.staticcheck]
+source = "github.com/dagger/go/staticcheck@v0.7.0"
 
-# Python
+# ── Python (official: dagger/python) ──────────────────────────────────────────
 [modules.ruff]
-source = "github.com/dagger/python/ruff@v0.3.0"
+source = "github.com/dagger/python/ruff@917d0582e69d13400e75982f172bb993ee55f75f"
 
 [modules.pytest]
-source = "github.com/dagger/python/pytest@v0.3.0"
+source = "github.com/dagger/python/pytest@917d0582e69d13400e75982f172bb993ee55f75f"
 
 [modules.pytest.settings]
-# v0.3.0's bundled OpenTelemetry plugin breaks on current opentelemetry-sdk (missing _logs._internal)
+# Bundled dagger-pytest-otel imports removed opentelemetry.sdk._logs._internal on latest opentelemetry-sdk
 tracing = false
 
 [modules.uv]
-source = "github.com/dagger/python/uv@v0.3.0"
+source = "github.com/dagger/python/uv@917d0582e69d13400e75982f172bb993ee55f75f"
 
-# JavaScript / TypeScript
+[modules.ty]
+source = "github.com/dagger/python/ty@917d0582e69d13400e75982f172bb993ee55f75f"
+
+# ── JavaScript / TypeScript (official: dagger/biomejs, dagger/vitest) ─────────
 [modules.biome]
 source = "github.com/dagger/biomejs@v0.2.0"
 
 [modules.vitest]
 source = "github.com/dagger/vitest@v1.7.0"
 
-# Rust
+# ── Rust (official: dagger/rust) ──────────────────────────────────────────────
+# `dagger/rust` expects `Cargo.toml` at the workspace root. Skipped by default so
+# non-Rust repos need zero config; Rust/Cargo-workspace repos enable it with:
+#   [modules.rust]
+#   check.skip = []
+#   generate.skip = []
 [modules.rust]
-source = "../modules/rust"
+source = "github.com/dagger/rust@2c1134a2554e2ebc796fcdfca33e936913105bbb"
+check.skip = ["*"]
+generate.skip = ["*"]
 
-# Supply chain
-[modules.trivy]
-source = "../modules/trivy"
+# ── Containers, Compose, Helm, Shell & CI Security ────────────────────────────
+[modules.docker]
+source = "github.com/dagger/docker@v0.1.0"
 
+[modules.shellcheck]
+source = "github.com/dagger/shellcheck@680bb890682c9b8faba3eee50a35c3e690a7b189"
+
+[modules.helm]
+source = "github.com/dagger/helm@b9590990219fc5c4e528eac69c51f8a42f06c013"
+
+[modules.zizmor]
+source = "github.com/typesafe-ai/daggerverse/zizmor@c767598f396c3ab3ccd59a1ee85a84da9c88b2f8"
+
+# ── Supply Chain & OCI Release ────────────────────────────────────────────────
 [modules.oci]
 source = "../modules/oci"
 
 [modules.oci.settings]
 repository = "env://OCI_REPOSITORY"
+
+# ── CI Environment Overlay (`dagger check --env ci`) ──────────────────────────
+[env.ci.modules.go.settings]
+goflags = "-race"
+
+[env.ci.modules.rust.settings]
+locked = true
+denyWarnings = true
+
+[env.ci.modules.docker.settings]
+lintArgs = ["--failure-threshold", "warning"]

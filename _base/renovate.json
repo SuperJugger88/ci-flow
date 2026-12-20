@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Centralized Renovate rules for Dagger 1.0 workspaces: module/include pins in dagger.toml & dagger-module.toml, and digest-pinned container images in .dang modules.",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tagged Dagger module and include references in TOML manifests",
+      "managerFilePatterns": ["/(^|/)(dagger|dagger-module)\\.toml$/"],
+      "matchStrings": [
+        "source\\s*=\\s*\"(?<depName>github\\.com/[^/\"]+/[^/\"@]+)(?:/[^\"@]*)?@(?<currentValue>v\\d+\\.\\d+\\.\\d+[^\"]*)\""
+      ],
+      "packageNameTemplate": "https://{{{depName}}}",
+      "datasourceTemplate": "git-tags"
+    },
+    {
+      "customType": "regex",
+      "description": "Digest-pinned container images in Dang modules",
+      "managerFilePatterns": ["/\\.dang$/"],
+      "matchStrings": [
+        "\"(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[\\w.\\-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

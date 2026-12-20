@@ -1,36 +1,80 @@
-pub description = "OCI images from Dockerfiles: build, CVE gate, SPDX SBOM, multi-arch publish, cosign signature and SBOM attestation"
+pub description = "Supply-chain security and OCI release: Trivy CVE/secret/IaC gates, SPDX SBOM, multi-arch publish, and Cosign signing/attestation"
 
 """
-Every directory with a Dockerfile below the workspace cwd is an image. Tags come
-from the git ref, so every CI system tags the same way.
+Supply-chain checks and OCI delivery on top of the official `dagger/docker` module.
+Dockerfile discovery and builds are delegated to `dagger/docker` so BuildKit cache
+is shared across `dagger check` and `dagger api call oci images publish`.
 """
 type Oci {
   """
-  Repository images publish to, e.g. ghcr.io/acme/shop. A Dockerfile at the
-  workspace cwd publishes to it as-is; one in services/api to <repository>/api.
+  Base OCI repository images publish to, e.g. `ghcr.io/acme/platform`.
+  A Dockerfile at `.` publishes to `<repository>`; one in `services/auth-go`
+  publishes to `<repository>/auth-go`.
   """
   repository: String! = ""
 
   """
-  Platforms an image is built for when published.
+  Target platforms built and pushed into the multi-arch OCI image index.
   """
-  platforms: [Platform!]! = ["linux/amd64", "linux/arm64"]
+  platforms: [String!]! = ["linux/amd64", "linux/arm64"]
 
   """
-  Severities that fail an image scan.
+  Vulnerability severities that fail workspace and image scans.
   """
   severity: String! = "HIGH,CRITICAL"
 
   """
-  Images below the workspace cwd, keyed by directory.
+  Fail only on vulnerabilities that have an upstream fix available.
   """
-  images(ws: Workspace!): Images! {
-    Images(paths: ws.findRoots(markers: ["Dockerfile"], exclude: ["**/node_modules/**", "**/target/**"]), tool: self)
+  ignoreUnfixed: Boolean! = true
+
+  let trivyBase: Container! {
+    container
+      .from("aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36")
+      .withMountedCache("/root/.cache/trivy", cacheVolume("trivy"), sharing: CacheSharingMode.LOCKED)
+      .withWorkdir("/scan")
+  }
+
+  let trivyGate: [String!]! {
+    let unfixed = if (ignoreUnfixed) { ["--ignore-unfixed"] } else { [] }
+    ["--exit-code=1", "--no-progress", "--severity=" + severity] + unfixed
   }
 
   """
-  Tags for a git ref: v1.2.3 -> 1.2.3, 1.2, 1, latest; v1.2.3-rc.1 -> 1.2.3-rc.1;
-  any other ref (a branch) -> <ref>, sha-<12-char commit>.
+  Scan workspace lockfiles, manifests, IaC/Helm/Dockerfiles, and source files
+  for CVEs, leaked secrets, and misconfigurations.
+  """
+  scanSource(ws: Workspace!): Void @check @cache(ttl: "12h") {
+    trivyBase
+      .withMountedDirectory(".", ws.directory(".", gitignore: true))
+      .withExec(["trivy", "fs", "--scanners=vuln,secret,misconfig"] + trivyGate + ["."])
+      .sync
+    null
+  }
+
+  """
+  Scan a built container image for OS and library CVEs.
+  """
+  scanContainer(image: Container!): Void @cache(ttl: "12h") {
+    trivyBase
+      .withMountedFile("image.tar", image.asTarball)
+      .withExec(["trivy", "image", "--input=image.tar"] + trivyGate)
+      .sync
+    null
+  }
+
+  """
+  OCI images discovered via `dagger/docker` at or below the working directory.
+  """
+  images(ws: Workspace!): Images! {
+    Images(paths: docker.projects(ws).keys, tool: self)
+  }
+
+  """
+  Deterministic tags for a Git ref:
+  - `v1.2.3` -> `1.2.3`, `1.2`, `1`, `latest`
+  - `v1.2.3-rc.1` -> `1.2.3-rc.1`
+  - branch / other ref -> `<sanitized-ref>`, `sha-<12-char-commit>`
   """
   tags(ws: Workspace!, ref: String!): [String!]! {
     let semver = ref.match(`^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$`)
@@ -48,25 +92,25 @@ type Oci {
 }
 
 """
-Images, keyed by Dockerfile directory.
+OCI images, keyed by Dockerfile project directory.
 """
 type Images @collection {
   """
-  Dockerfile directories, relative to the workspace cwd.
+  Dockerfile project directories relative to the workspace root.
   """
   paths: [String!]! @keys
 
   let tool: Oci!
 
   """
-  The image built from this directory.
+  The image built from this project directory.
   """
   image(path: String!): Image! @get {
     Image(path: path, tool: tool)
   }
 
   """
-  Publish every selected image; returns their digest references.
+  Scan, push multi-arch manifests, sign, and attest SPDX SBOMs for all selected images.
   """
   publish(
     ws: Workspace!,
@@ -94,39 +138,42 @@ type Images @collection {
 }
 
 """
-An image built from a Dockerfile; its directory is the build context.
+An OCI image backed by a `dagger/docker` project.
 """
 type Image {
   """
-  Dockerfile directory, relative to the workspace cwd.
+  Dockerfile project directory relative to the workspace root.
   """
   path: String!
 
   let tool: Oci!
 
   """
-  Image name: the repository for a Dockerfile at the cwd, else <repository>/<directory name>.
+  Target OCI repository name: `<repository>` at `.`, else `<repository>/<leaf-dir>`.
   """
   name: String! {
     if (tool.repository == "") {
-      raise "oci: set the repository setting (OCI_REPOSITORY), e.g. ghcr.io/acme/shop"
+      raise "oci: set the repository setting (OCI_REPOSITORY), e.g. ghcr.io/acme/platform"
     }
     if (path == ".") { tool.repository } else { tool.repository + "/" + path.split("/").takeLast(1).join("") }
   }
 
-  build(ws: Workspace!, platform: Platform = null): Container! {
-    ws.directory(path, gitignore: true).dockerBuild(platform: platform)
+  """
+  Build the image via `dagger/docker` for the requested platform (or host platform).
+  """
+  build(ws: Workspace!, platform: String = null): Container! {
+    docker.projects(ws).get(key: path).container(ws: ws, platform: platform)
   }
 
   """
-  Fail on image CVEs at the configured severity.
+  Fail on OS or package CVEs in the built image at the configured severity.
   """
   scan(ws: Workspace!): Void @check {
-    trivy(severity: tool.severity).scanImage(build(ws))
+    tool.scanContainer(build(ws))
   }
 
   """
-  SPDX JSON SBOM of the image.
+  Generate an SPDX JSON SBOM for the built image using Syft.
   """
   sbom(ws: Workspace!): File! {
     container
@@ -137,30 +184,17 @@ type Image {
   }
 
   """
-  Gate on the image scan, publish every platform under every tag of the ref,
-  then sign the digest and attest the SBOM with cosign: with cosignKey, or
-  keyless with oidcToken. Returns the digest reference.
+  Gate on image CVE scan, publish multi-arch OCI index under all tags for `ref`,
+  and optionally sign the digest + attest the SPDX SBOM with Cosign (keypair or keyless OIDC).
   """
   publish(
     ws: Workspace!,
-    """
-    Git ref the build is for: a tag such as v1.2.3, or a branch.
-    """
     ref: String!,
-    """
-    Repository URL, stamped as org.opencontainers.image.source.
-    """
     source: String = null,
     registryUsername: String = null,
     registryPassword: Secret = null,
-    """
-    cosign private key (PEM).
-    """
     cosignKey: Secret = null,
     cosignPassword: Secret = null,
-    """
-    OIDC identity token for keyless Sigstore signing.
-    """
     oidcToken: Secret = null,
   ): String! @cache(policy: FunctionCachePolicy.NEVER) {
     scan(ws)

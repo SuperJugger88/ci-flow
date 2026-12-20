@@ -1,2 +1,6 @@
 [[include]]
 source = "_base"
+
+[modules.rust]
+check.skip = []
+generate.skip = []

@@ -1,4 +1,9 @@
 name = "oci"
+engineVersion = "v1.0.0-beta.33"
 
-[entrypoint]
-kind = "native"
+[runtime]
+source = "dang"
+
+[[dependencies]]
+name = "docker"
+source = "github.com/dagger/docker@v0.1.0"

@@ -1,28 +1,18 @@
 # AGENTS.md
 
-Dagger **1.0** (beta) workspace. 0.x concepts are gone: no `dagger.json`, blueprints,
-toolchains or `dagger call` — use `dagger.toml`, modules, `[[include]]`, `dagger api call`.
+Dagger **1.0** (`1.0.0-beta.33` via repo-local [`mise.toml`](mise.toml); system-wide `dagger` stays on stable `zerobrew`).
+Legacy 0.x `dagger.json`, Go blueprints/toolchains, `ci.services.json`, and `dagger call` are removed.
 
-## Rules
+## Conventions
 
-- Prefer an official module (`https://dagger.io/modules.json`) over writing one. Add it to
-  `_base/dagger.toml` pinned to a tag: `source = "github.com/dagger/<repo>[/<dir>]@vX.Y.Z"`.
-- In-house modules live in `modules/<name>/` as native Dang: `dagger-module.toml`
-  (`[entrypoint] kind = "native"`), `dang.toml` (engine + module dependencies), `main.dang`.
-- Module behaviour is configured through constructor fields (they become settings), never
-  hardcoded in CI files. CI adapters only map events to `dagger check` / `dagger api call`.
-- Pin every container image by tag **and** digest; Renovate keeps both fresh.
-- Discover projects with `ws.findRoots(markers: [...])` and expose them as `@collection`s, so
-  checks scope to the cwd and fan out per project.
-- `@check` functions return `Void` (end with `null`); side-effecting functions use
-  `@cache(policy: FunctionCachePolicy.NEVER)`.
+- **Official & Daggerverse 1.0 first:** always prefer official `dagger/*` or native 1.0 Daggerverse modules over custom code. Pin every remote module in [`_base/dagger.toml`](_base/dagger.toml) to an immutable tag or commit SHA.
+- **Minimal in-house surface:** only [`modules/oci`](modules/oci) remains in-repo (`dagger-module.toml` with `[runtime] source = "dang"`, no separate `dang.toml`), delegating Dockerfile discovery and builds to `github.com/dagger/docker@v0.1.0`.
+- **Centralized configuration:** defaults and `[env.ci]` strict overlays live in `_base/dagger.toml`. CI files ([`.github/workflows/reusable-ci.yml`](.github/workflows/reusable-ci.yml), [`templates/ci.yml`](templates/ci.yml)) only bind runner events and secrets to `dagger check` / `dagger api call` — never interpolate `${{ ... }}` directly inside `run:` blocks (`zizmor` enforces this).
+- **Supply-chain hygiene:** pin container images in `.dang` by `tag@sha256:...`; Dockerfiles and Helm charts in `examples/` must run non-root and pass `hadolint` + Trivy `HIGH,CRITICAL` misconfig/CVE gates.
 
-## Verify
+## Verification
 
 ```sh
-dagger check -l                                   # every module loads
-(cd examples/single-go && dagger check)
-(cd examples/polyglot-monorepo && dagger check)
-cd examples/single-go && OCI_REPOSITORY=ttl.sh/ci-templates-$RANDOM \
-  dagger api call oci images publish --ref 1h     # throwaway registry
+mise x -- dagger check --env ci
+for ex in examples/*; do mise x -- dagger -W "$ex" check --env ci; done
 ```

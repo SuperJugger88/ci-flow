@@ -1,4 +1,0 @@
-name = "govulncheck"
-
-[entrypoint]
-kind = "native"

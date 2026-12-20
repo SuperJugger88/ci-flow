@@ -1,5 +1,0 @@
-[imports.Dagger]
-dagger = "v1.0.0-beta.33"
-
-[imports.Dagger.modules.trivy]
-source = "../trivy"

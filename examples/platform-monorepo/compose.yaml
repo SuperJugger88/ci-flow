@@ -1,0 +1,23 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+
+  auth-go:
+    build:
+      context: ./services/auth-go
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redis
+
+  web:
+    build:
+      context: ./apps/web
+    environment:
+      SERVICE_NAME: platform-web
+    ports:
+      - "3000:3000"
+    depends_on:
+      - auth-go

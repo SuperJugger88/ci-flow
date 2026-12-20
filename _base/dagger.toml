@@ -6,7 +6,7 @@
 # Modules activate only where their project markers exist. Override any setting per key,
 # disable a module with `check.skip = ["*"]`, select strict gates with `--env ci`.
 #
-# Air-gapped: images resolve through the engine's registry mirrors (engine/engine.json);
+# Air-gapped: images resolve through the engine's registry mirrors (its engine.json);
 # packages through the proxies below, read from the tools' standard environment variables.
 # Unset variables keep upstream defaults, so the same preset works on a laptop.
 

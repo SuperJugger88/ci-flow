@@ -89,7 +89,9 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 | `COSIGN_KEY`, `COSIGN_PASSWORD`, `COSIGN_SIGNING_CONFIG` | signing without public Sigstore |
 
 - **Images** (toolchains, scanners, base images) resolve through registry mirrors in the engine's
-  [`engine/engine.json`](engine/engine.json): point them at the proxy repositories (e.g. Artifact Keeper).
+  `engine.json` (`/etc/dagger/engine.json`), pointed at the proxy repositories (e.g. Artifact Keeper).
+  It is engine infrastructure, kept with the engine deployment in the homelab configs:
+  [`configs/dagger/engine.json`](../configs/dagger/engine.json) (registry mirrors, CA, GC, security).
 - **Packages** go through `dag://ci-flow/{go,node,python}`, wired into the official modules' base settings,
   and through Dockerfile `ARG`s for image builds.
 - **Biome**: the module has no base container and a required `environment`, so it cannot read the registry
@@ -106,7 +108,6 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 - `_base/renovate.json` — Renovate rules for Dagger TOML refs and `.dang` image digests (until Renovate supports them natively).
 - `modules/ci-flow/` — toolchain containers with proxies; Trivy source scan; images built by the engine's
   Dockerfile frontend (no Docker daemon), scanned, SBOM'd, pushed multi-arch, signed with Cosign.
-- `engine/engine.json` — registry mirrors, CA, GC and security for self-hosted engines.
 - `templates/dagger.yml` — GitLab CI/CD component (`templates/` is GitLab's required layout).
 - `.github/workflows/dagger.yml` — GitHub reusable workflow.
 - `modules/preset-tests/` — tests the preset; enabled only in the root `dagger.toml`. One check per `examples/*`

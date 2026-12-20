@@ -1,3 +1,3 @@
 module example.com/auth-go
 
-go 1.24
+go 1.27

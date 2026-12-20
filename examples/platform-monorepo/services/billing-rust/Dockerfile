@@ -4,7 +4,7 @@ COPY Cargo.toml ./
 COPY src ./src
 RUN cargo build --release
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /src/target/release/billing-rust /billing-rust
 USER nonroot:nonroot
 ENTRYPOINT ["/billing-rust"]

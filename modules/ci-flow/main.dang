@@ -31,17 +31,17 @@ type CiFlow {
   """
   Go toolchain for the lint containers; tests still follow each go.mod.
   """
-  goVersion: String! = "1.26"
+  goVersion: String! = "1.27"
 
   """
   Node.js major version of the Node toolchain container.
   """
-  nodeVersion: String! = "24"
+  nodeVersion: String! = "26"
 
   """
   Python version of the Python + uv toolchain container.
   """
-  pythonVersion: String! = "3.14"
+  pythonVersion: String! = "3.15"
 
   """
   Base OCI repository images publish to, e.g. `registry.internal/platform`.

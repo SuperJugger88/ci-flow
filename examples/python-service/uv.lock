@@ -76,4 +76,4 @@ dev = [
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.0.0" }]
+dev = [{ name = "pytest", specifier = ">=9.2.0" }]

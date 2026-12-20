@@ -1,4 +1,4 @@
-# Dogfood: the preset, plus every example as its own repository (`modules/examples`).
+# The preset's own checks, plus every example consumer as its own repository (`modules/preset-tests`).
 name: ci
 
 on:

@@ -1,15 +1,15 @@
 [[include]]
 source = "_base"
 
-# Dogfood only: every example checked as its own repository.
-[modules.examples]
-source = "modules/examples"
+# Tests the preset: every example consumer checked as its own repository.
+[modules.preset-tests]
+source = "modules/preset-tests"
 
-[env.ci.modules.examples.settings]
+[env.ci.modules.preset-tests.settings]
 environment = "ci"
 
 # The root has no projects of its own: everything these modules find is under examples/,
-# which `examples` already checks. The root keeps zizmor, shellcheck and the repo-wide source scan.
+# which `preset-tests` already checks. The root keeps zizmor, shellcheck and the repo-wide source scan.
 [modules.go]
 check.skip = ["*"]
 

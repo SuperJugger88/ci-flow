@@ -7,7 +7,7 @@ No `dagger.json`, blueprints, toolchains or `dagger call`: use `dagger.toml`, mo
 
 - Official `dagger/*` modules first; pin every remote module in `_base/dagger.toml` to a tag or commit.
 - In-house code lives only in `modules/ci-flow` (Dang). Add to it only what no official module does.
-  `modules/examples` is dogfood for this repository only; `_base` never references it.
+  `modules/preset-tests` tests the preset for this repository only; `_base` never references it.
 - Environment-specific values (proxies, registries, engine) come from the tools' standard environment
   variables via `env://` settings — never literals in modules, Dockerfiles or CI files.
 - Nothing is installed at runtime: no `curl | sh`, `apk add` or Docker-in-Docker in CI or Dockerfiles.
@@ -18,5 +18,5 @@ No `dagger.json`, blueprints, toolchains or `dagger call`: use `dagger.toml`, mo
 ## Verify
 
 ```sh
-dagger check --env ci   # preset + every example as its own repository (modules/examples)
+dagger check --env ci   # preset + every example as its own repository (modules/preset-tests)
 ```

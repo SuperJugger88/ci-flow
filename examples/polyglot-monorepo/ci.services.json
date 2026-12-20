@@ -1,0 +1,31 @@
+[
+  {
+    "name": "web",
+    "path": "apps/web",
+    "stack": "frontend",
+    "port": 8080,
+    "dependsOn": ["packages/shared"]
+  },
+  {
+    "name": "auth-go",
+    "path": "services/auth-go",
+    "stack": "go",
+    "bin": "auth-go",
+    "port": 8080,
+    "dependsOn": ["packages/shared"]
+  },
+  {
+    "name": "ml-python",
+    "path": "services/ml-python",
+    "stack": "python",
+    "port": 8000,
+    "entrypoint": ["python", "-m", "app"]
+  },
+  {
+    "name": "billing-rust",
+    "path": "services/billing-rust",
+    "stack": "rust",
+    "bin": "billing-rust",
+    "port": 8080
+  }
+]

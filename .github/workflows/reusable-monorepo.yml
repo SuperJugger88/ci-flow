@@ -1,0 +1,107 @@
+name: Reusable Dagger Polyglot Monorepo CI/CD
+
+on:
+  workflow_call:
+    inputs:
+      registry_prefix:
+        description: "Target OCI registry namespace (e.g. ghcr.io/org/platform)"
+        required: true
+        type: string
+      release:
+        description: "Publish, sign, and attest affected/all monorepo services"
+        required: false
+        type: boolean
+        default: false
+      dagger_version:
+        required: false
+        type: string
+        default: "v0.21.12"
+      dagger_runner_host:
+        required: false
+        type: string
+        default: ""
+    secrets:
+      REGISTRY_PASSWORD:
+        required: false
+      COSIGN_PRIVATE_KEY:
+        required: false
+      COSIGN_PASSWORD:
+        required: false
+      DAGGER_CLOUD_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  monorepo:
+    runs-on: ubuntu-latest
+    env:
+      _EXPERIMENTAL_DAGGER_RUNNER_HOST: ${{ inputs.dagger_runner_host }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute changed files for PR diff-scoping
+        id: diff
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            FILES="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | paste -sd, -)"
+          else
+            FILES=""
+          fi
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+
+      - name: Run parallel checks across affected services
+        uses: dagger/dagger-for-github@v8.3.0
+        with:
+          version: ${{ inputs.dagger_version }}
+          verb: call
+          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+          args: >-
+            check
+            ${{ steps.diff.outputs.files != '' && format('--changed-files={0}', steps.diff.outputs.files) || '' }}
+
+      - name: Verify OCI image builds & Trivy container scans on PR
+        if: ${{ !inputs.release }}
+        uses: dagger/dagger-for-github@v8.3.0
+        with:
+          version: ${{ inputs.dagger_version }}
+          verb: call
+          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+          args: >-
+            build-verify
+            --revision=${{ github.sha }}
+            ${{ steps.diff.outputs.files != '' && format('--changed-files={0}', steps.diff.outputs.files) || '' }}
+
+      - name: Acquire Sigstore OIDC token (keyless Cosign)
+        if: inputs.release && secrets.COSIGN_PRIVATE_KEY == ''
+        run: |
+          TOKEN="$(curl -fsSL -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sigstore" | jq -r '.value')"
+          echo "::add-mask::$TOKEN"
+          echo "SIGSTORE_ID_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Release, Cosign sign & SPDX attest monorepo services in parallel
+        if: inputs.release
+        uses: dagger/dagger-for-github@v8.3.0
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD != '' && secrets.REGISTRY_PASSWORD || github.token }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        with:
+          version: ${{ inputs.dagger_version }}
+          verb: call
+          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+          args: >-
+            release-all
+            --registry-prefix=${{ inputs.registry_prefix }}
+            --tag=${{ github.ref_name == 'main' && format('sha-{0}', github.sha) || github.ref_name }}
+            --revision=${{ github.sha }}
+            --source-url=${{ github.server_url }}/${{ github.repository }}
+            --registry-user=${{ github.actor }}
+            --registry-secret=env://REGISTRY_PASSWORD
+            ${{ secrets.COSIGN_PRIVATE_KEY != '' && '--cosign-key=env://COSIGN_PRIVATE_KEY' || '--oidc-token=env://SIGSTORE_ID_TOKEN' }}
+            ${{ secrets.COSIGN_PASSWORD != '' && '--cosign-password=env://COSIGN_PASSWORD' || '' }}

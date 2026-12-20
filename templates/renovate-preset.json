@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Automated version updates for Dagger v0.21+ blueprints, toolchains, and module dependencies in dagger.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "fileMatch": ["(^|/)dagger\\.json$"],
+      "matchStrings": [
+        "\"source\"\\s*:\\s*\"(?<depName>(?:github\\.com|gitlab\\.com|[^/\"\\s]+\\.[^/\"\\s]+)/[^/\"\\s]+/[^@\"\\s]+?)(?:/[^@\"\\s]+)?@(?<currentValue>v?\\d+\\.\\d+\\.\\d+[^\"]*)\""
+      ],
+      "datasourceTemplate": "git-tags"
+    }
+  ]
+}

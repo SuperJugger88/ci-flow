@@ -1,0 +1,95 @@
+name: Reusable Dagger Single-Repo CI/CD
+
+on:
+  workflow_call:
+    inputs:
+      image_address:
+        description: "Target OCI repository (e.g. ghcr.io/org/service)"
+        required: true
+        type: string
+      platforms:
+        description: "Multi-arch OCI platforms"
+        required: false
+        type: string
+        default: "linux/amd64,linux/arm64"
+      release:
+        description: "Publish, sign, and attest OCI image after checks pass"
+        required: false
+        type: boolean
+        default: false
+      dagger_version:
+        description: "Pinned Dagger CLI version"
+        required: false
+        type: string
+        default: "v0.21.12"
+      dagger_runner_host:
+        description: "Optional persistent Dagger Engine endpoint (e.g. tcp://dagger-engine:8080 or unix:///var/run/buildkit/buildkitd.sock)"
+        required: false
+        type: string
+        default: ""
+      use_dagger_cloud:
+        description: "Offload execution to Dagger Cloud Engine (--cloud)"
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      REGISTRY_PASSWORD:
+        required: false
+      COSIGN_PRIVATE_KEY:
+        required: false
+      COSIGN_PASSWORD:
+        required: false
+      DAGGER_CLOUD_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    env:
+      _EXPERIMENTAL_DAGGER_RUNNER_HOST: ${{ inputs.dagger_runner_host }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run parallel checks (lint, test, typecheck, vuln/secret scan)
+        uses: dagger/dagger-for-github@v8.3.0
+        with:
+          version: ${{ inputs.dagger_version }}
+          verb: check
+          dagger-flags: ${{ inputs.use_dagger_cloud && '--cloud' || '' }}
+          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+
+      - name: Acquire Sigstore OIDC token (keyless Cosign)
+        if: inputs.release && secrets.COSIGN_PRIVATE_KEY == ''
+        run: |
+          TOKEN="$(curl -fsSL -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sigstore" | jq -r '.value')"
+          echo "::add-mask::$TOKEN"
+          echo "SIGSTORE_ID_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Build multi-arch OCI image, Trivy gate, Zstd publish, Cosign sign & SPDX SBOM attest
+        if: inputs.release
+        uses: dagger/dagger-for-github@v8.3.0
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD != '' && secrets.REGISTRY_PASSWORD || github.token }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        with:
+          version: ${{ inputs.dagger_version }}
+          verb: call
+          dagger-flags: ${{ inputs.use_dagger_cloud && '--cloud' || '' }}
+          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+          args: >-
+            release
+            --address=${{ inputs.image_address }}:${{ github.ref_name == 'main' && format('sha-{0}', github.sha) || github.ref_name }}
+            --platforms=${{ inputs.platforms }}
+            --version=${{ github.ref_name }}
+            --revision=${{ github.sha }}
+            --source-url=${{ github.server_url }}/${{ github.repository }}
+            --registry-user=${{ github.actor }}
+            --registry-secret=env://REGISTRY_PASSWORD
+            ${{ secrets.COSIGN_PRIVATE_KEY != '' && '--cosign-key=env://COSIGN_PRIVATE_KEY' || '--oidc-token=env://SIGSTORE_ID_TOKEN' }}
+            ${{ secrets.COSIGN_PASSWORD != '' && '--cosign-password=env://COSIGN_PASSWORD' || '' }}

@@ -1,0 +1,29 @@
+{
+  "name": "single-repo",
+  "engineVersion": "v0.21.12",
+  "sdk": {
+    "source": "go"
+  },
+  "dependencies": [
+    {
+      "name": "frontend",
+      "source": "../../toolchains/frontend"
+    },
+    {
+      "name": "golang",
+      "source": "../../toolchains/go"
+    },
+    {
+      "name": "oci",
+      "source": "../../toolchains/oci"
+    },
+    {
+      "name": "python",
+      "source": "../../toolchains/python"
+    },
+    {
+      "name": "rust",
+      "source": "../../toolchains/rust"
+    }
+  ]
+}

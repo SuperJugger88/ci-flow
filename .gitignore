@@ -1,0 +1,10 @@
+.env
+!.env.example
+**/dist/
+**/target/
+**/node_modules/
+**/.venv/
+**/__pycache__/
+*.spdx.json
+*.cdx.json
+*.tar

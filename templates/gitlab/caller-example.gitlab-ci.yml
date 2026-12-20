@@ -1,0 +1,8 @@
+# Copy into downstream repository as .gitlab-ci.yml
+include:
+  - project: "platform/ci-templates"
+    ref: "v1.0.0"
+    file: "/templates/gitlab/dagger-ci.gitlab-ci.yml"
+    inputs:
+      mode: "single-repo" # or "monorepo"
+      runner_host: "unix:///var/run/dagger/buildkitd.sock"

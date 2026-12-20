@@ -1,0 +1,12 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node --check src/index.mjs && node --check src/build.mjs",
+    "typecheck": "node --check src/index.mjs",
+    "test": "node --test test/index.test.mjs",
+    "build": "node src/build.mjs"
+  }
+}

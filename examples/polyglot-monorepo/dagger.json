@@ -1,0 +1,61 @@
+{
+  "name": "polyglot-monorepo",
+  "engineVersion": "v0.21.12",
+  "blueprint": {
+    "name": "monorepo",
+    "source": "../../blueprints/monorepo"
+  },
+  "toolchains": [
+    {
+      "name": "sec",
+      "source": "../../toolchains/oci",
+      "customizations": [
+        {
+          "function": ["scanFs"],
+          "argument": "source",
+          "defaultPath": "/examples/polyglot-monorepo"
+        }
+      ]
+    },
+    {
+      "name": "web",
+      "source": "../../toolchains/frontend",
+      "customizations": [
+        {
+          "argument": "source",
+          "defaultPath": "/examples/polyglot-monorepo/apps/web"
+        }
+      ]
+    },
+    {
+      "name": "auth-go",
+      "source": "../../toolchains/go",
+      "customizations": [
+        {
+          "argument": "source",
+          "defaultPath": "/examples/polyglot-monorepo/services/auth-go"
+        }
+      ]
+    },
+    {
+      "name": "ml-python",
+      "source": "../../toolchains/python",
+      "customizations": [
+        {
+          "argument": "source",
+          "defaultPath": "/examples/polyglot-monorepo/services/ml-python"
+        }
+      ]
+    },
+    {
+      "name": "billing-rust",
+      "source": "../../toolchains/rust",
+      "customizations": [
+        {
+          "argument": "source",
+          "defaultPath": "/examples/polyglot-monorepo/services/billing-rust"
+        }
+      ]
+    }
+  ]
+}

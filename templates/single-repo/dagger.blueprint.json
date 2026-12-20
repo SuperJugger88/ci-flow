@@ -1,0 +1,8 @@
+{
+  "name": "my-service",
+  "engineVersion": "v0.21.12",
+  "blueprint": {
+    "name": "single-repo",
+    "source": "github.com/YOUR_ORG/ci-templates/blueprints/single-repo@v1.0.0"
+  }
+}

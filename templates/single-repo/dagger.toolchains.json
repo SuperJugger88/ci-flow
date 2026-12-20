@@ -1,0 +1,20 @@
+{
+  "name": "my-go-service",
+  "engineVersion": "v0.21.12",
+  "toolchains": [
+    {
+      "name": "go",
+      "source": "github.com/YOUR_ORG/ci-templates/toolchains/go@v1.0.0",
+      "customizations": [
+        {
+          "argument": "version",
+          "default": "1.26"
+        }
+      ]
+    },
+    {
+      "name": "oci",
+      "source": "github.com/YOUR_ORG/ci-templates/toolchains/oci@v1.0.0"
+    }
+  ]
+}

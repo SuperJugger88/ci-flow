@@ -19,5 +19,8 @@ jobs:
     uses: ./.github/workflows/dagger.yml
     with:
       engine: ${{ vars.DAGGER_ENGINE }}
+    # The called workflow's publish job declares these; GitHub requires them even when publish is off.
     permissions:
       contents: read
+      packages: write
+      id-token: write

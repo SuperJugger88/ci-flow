@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "node --check src/index.mjs && node --check src/build.mjs",
-    "typecheck": "node --check src/index.mjs",
-    "test": "node --test test/index.test.mjs",
+    "lint": "biome check",
+    "test": "vitest run",
     "build": "node src/build.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,7 +1,6 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 import { renderBanner } from "../src/index.mjs";
 
 test("renderBanner wraps service title", () => {
-  assert.equal(renderBanner("portal"), "<h1>portal</h1>");
+  expect(renderBanner("portal")).toBe("<h1>portal</h1>");
 });

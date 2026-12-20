@@ -1,5 +1,4 @@
 .env
-!.env.example
 **/dist/
 **/target/
 **/node_modules/

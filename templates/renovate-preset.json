@@ -1,14 +1,25 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Automated version updates for Dagger v0.21+ blueprints, toolchains, and module dependencies in dagger.json",
+  "description": "Dagger 1.0 workspaces: module and include refs in dagger.toml/dang.toml, digest-pinned images in .dang modules",
   "customManagers": [
     {
       "customType": "regex",
-      "fileMatch": ["(^|/)dagger\\.json$"],
+      "description": "source = \"github.com/org/repo[/subdir]@vX.Y.Z\"",
+      "managerFilePatterns": ["/(^|/)(dagger|dang)\\.toml$/"],
       "matchStrings": [
-        "\"source\"\\s*:\\s*\"(?<depName>(?:github\\.com|gitlab\\.com|[^/\"\\s]+\\.[^/\"\\s]+)/[^/\"\\s]+/[^@\"\\s]+?)(?:/[^@\"\\s]+)?@(?<currentValue>v?\\d+\\.\\d+\\.\\d+[^\"]*)\""
+        "source\\s*=\\s*\"(?<depName>github\\.com/[^/\"]+/[^/\"@]+)(?:/[^\"@]*)?@(?<currentValue>v\\d+\\.\\d+\\.\\d+[^\"]*)\""
       ],
+      "packageNameTemplate": "https://{{{depName}}}",
       "datasourceTemplate": "git-tags"
+    },
+    {
+      "customType": "regex",
+      "description": "container.from(\"image:tag@sha256:...\")",
+      "managerFilePatterns": ["/\\.dang$/"],
+      "matchStrings": [
+        "\"(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[\\w.\\-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }

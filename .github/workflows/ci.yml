@@ -1,0 +1,11 @@
+# Dogfood: the shared workspace checks this repo's modules against examples/.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  dagger:
+    uses: ./.github/workflows/dagger.yml

@@ -1,8 +1,0 @@
-{
-  "name": "single-go",
-  "engineVersion": "v0.21.12",
-  "blueprint": {
-    "name": "single-repo",
-    "source": "../../blueprints/single-repo"
-  }
-}

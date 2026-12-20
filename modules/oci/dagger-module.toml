@@ -1,0 +1,4 @@
+name = "oci"
+
+[entrypoint]
+kind = "native"

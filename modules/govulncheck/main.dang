@@ -1,0 +1,70 @@
+pub description = "govulncheck: vulnerabilities reachable from Go code, from the Go vulnerability database"
+
+"""
+govulncheck over every Go module below the workspace cwd.
+"""
+type Govulncheck {
+  """
+  govulncheck release, without the v prefix.
+  """
+  version: String! = "1.11.0"
+
+  """
+  Go image; GOTOOLCHAIN=auto still switches to the toolchain a go.mod asks for.
+  """
+  goImage: String! = "golang:1.27-alpine"
+
+  """
+  Go modules below the workspace cwd, keyed by directory.
+  """
+  modules(ws: Workspace!): Modules! {
+    Modules(paths: ws.findRoots(markers: ["go.mod"], exclude: ["**/vendor/**", "**/testdata/**"]), tool: self)
+  }
+}
+
+"""
+Go modules, keyed by directory.
+"""
+type Modules @collection {
+  """
+  Module directories, relative to the workspace cwd.
+  """
+  paths: [String!]! @keys
+
+  let tool: Govulncheck!
+
+  """
+  The Go module in this directory.
+  """
+  module(path: String!): Module! @get {
+    Module(path: path, tool: tool)
+  }
+}
+
+"""
+A Go module.
+"""
+type Module {
+  """
+  Module directory, relative to the workspace cwd.
+  """
+  path: String!
+
+  let tool: Govulncheck!
+
+  """
+  Fail on vulnerabilities reachable from this module's code.
+  """
+  scan(ws: Workspace!): Void @check @cache(ttl: "12h") {
+    container
+      .from(tool.goImage)
+      .withEnvVariable("GOTOOLCHAIN", "auto")
+      .withMountedCache("/go/pkg/mod", cacheVolume("go-mod"))
+      .withMountedCache("/root/.cache/go-build", cacheVolume("go-build"))
+      .withMountedDirectory("/src", ws.directory(path, gitignore: true))
+      .withWorkdir("/src")
+      .withExec(["go", "run", "golang.org/x/vuln/cmd/govulncheck@v" + tool.version, "./..."])
+      .sync
+    null
+  }
+}

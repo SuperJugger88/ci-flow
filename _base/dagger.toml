@@ -1,0 +1,54 @@
+# Shared CI workspace. A repository inherits it with one include in its own dagger.toml:
+#
+#   [[include]]
+#   source = "github.com/YOUR_ORG/ci-templates/_base@v2.0.0"
+#
+# Each module only acts where its project markers exist (go.mod, .golangci.yml,
+# pyproject.toml, biome.json, vitest.config.*, Cargo.toml, Dockerfile), so this one
+# preset serves a single-service repo and a polyglot monorepo alike. Override any
+# setting below in the including dagger.toml; disable a module with check.skip = ["*"].
+
+# Go
+[modules.go]
+source = "github.com/dagger/go@v0.7.0"
+
+[modules.golangci-lint]
+source = "github.com/dagger/go/golangci-lint@v0.7.0"
+
+[modules.govulncheck]
+source = "../modules/govulncheck"
+
+# Python
+[modules.ruff]
+source = "github.com/dagger/python/ruff@v0.3.0"
+
+[modules.pytest]
+source = "github.com/dagger/python/pytest@v0.3.0"
+
+[modules.pytest.settings]
+# v0.3.0's bundled OpenTelemetry plugin breaks on current opentelemetry-sdk (missing _logs._internal)
+tracing = false
+
+[modules.uv]
+source = "github.com/dagger/python/uv@v0.3.0"
+
+# JavaScript / TypeScript
+[modules.biome]
+source = "github.com/dagger/biomejs@v0.2.0"
+
+[modules.vitest]
+source = "github.com/dagger/vitest@v1.7.0"
+
+# Rust
+[modules.rust]
+source = "../modules/rust"
+
+# Supply chain
+[modules.trivy]
+source = "../modules/trivy"
+
+[modules.oci]
+source = "../modules/oci"
+
+[modules.oci.settings]
+repository = "env://OCI_REPOSITORY"

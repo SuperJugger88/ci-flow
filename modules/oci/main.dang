@@ -1,0 +1,221 @@
+pub description = "OCI images from Dockerfiles: build, CVE gate, SPDX SBOM, multi-arch publish, cosign signature and SBOM attestation"
+
+"""
+Every directory with a Dockerfile below the workspace cwd is an image. Tags come
+from the git ref, so every CI system tags the same way.
+"""
+type Oci {
+  """
+  Repository images publish to, e.g. ghcr.io/acme/shop. A Dockerfile at the
+  workspace cwd publishes to it as-is; one in services/api to <repository>/api.
+  """
+  repository: String! = ""
+
+  """
+  Platforms an image is built for when published.
+  """
+  platforms: [Platform!]! = ["linux/amd64", "linux/arm64"]
+
+  """
+  Severities that fail an image scan.
+  """
+  severity: String! = "HIGH,CRITICAL"
+
+  """
+  Images below the workspace cwd, keyed by directory.
+  """
+  images(ws: Workspace!): Images! {
+    Images(paths: ws.findRoots(markers: ["Dockerfile"], exclude: ["**/node_modules/**", "**/target/**"]), tool: self)
+  }
+
+  """
+  Tags for a git ref: v1.2.3 -> 1.2.3, 1.2, 1, latest; v1.2.3-rc.1 -> 1.2.3-rc.1;
+  any other ref (a branch) -> <ref>, sha-<12-char commit>.
+  """
+  tags(ws: Workspace!, ref: String!): [String!]! {
+    let semver = ref.match(`^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$`)
+    if (semver != null) {
+      let major = semver.captures[0] ?? ""
+      let minor = major + "." + (semver.captures[1] ?? "")
+      let patch = minor + "." + (semver.captures[2] ?? "")
+      let pre = semver.captures[3] ?? ""
+      if (pre != "") { [patch + pre] } else { [patch, minor, major, "latest"] }
+    } else {
+      let sha = ws.git.head.commitSha.split("").takeFirst(12).join("")
+      [ref.replaceMatches(`[^A-Za-z0-9_.-]`, with: "-"), "sha-" + sha]
+    }
+  }
+}
+
+"""
+Images, keyed by Dockerfile directory.
+"""
+type Images @collection {
+  """
+  Dockerfile directories, relative to the workspace cwd.
+  """
+  paths: [String!]! @keys
+
+  let tool: Oci!
+
+  """
+  The image built from this directory.
+  """
+  image(path: String!): Image! @get {
+    Image(path: path, tool: tool)
+  }
+
+  """
+  Publish every selected image; returns their digest references.
+  """
+  publish(
+    ws: Workspace!,
+    ref: String!,
+    source: String = null,
+    registryUsername: String = null,
+    registryPassword: Secret = null,
+    cosignKey: Secret = null,
+    cosignPassword: Secret = null,
+    oidcToken: Secret = null,
+  ): [String!]! @cache(policy: FunctionCachePolicy.NEVER) {
+    paths.map { p =>
+      image(p).publish(
+        ws: ws,
+        ref: ref,
+        source: source,
+        registryUsername: registryUsername,
+        registryPassword: registryPassword,
+        cosignKey: cosignKey,
+        cosignPassword: cosignPassword,
+        oidcToken: oidcToken,
+      )
+    }
+  }
+}
+
+"""
+An image built from a Dockerfile; its directory is the build context.
+"""
+type Image {
+  """
+  Dockerfile directory, relative to the workspace cwd.
+  """
+  path: String!
+
+  let tool: Oci!
+
+  """
+  Image name: the repository for a Dockerfile at the cwd, else <repository>/<directory name>.
+  """
+  name: String! {
+    if (tool.repository == "") {
+      raise "oci: set the repository setting (OCI_REPOSITORY), e.g. ghcr.io/acme/shop"
+    }
+    if (path == ".") { tool.repository } else { tool.repository + "/" + path.split("/").takeLast(1).join("") }
+  }
+
+  build(ws: Workspace!, platform: Platform = null): Container! {
+    ws.directory(path, gitignore: true).dockerBuild(platform: platform)
+  }
+
+  """
+  Fail on image CVEs at the configured severity.
+  """
+  scan(ws: Workspace!): Void @check {
+    trivy(severity: tool.severity).scanImage(build(ws))
+  }
+
+  """
+  SPDX JSON SBOM of the image.
+  """
+  sbom(ws: Workspace!): File! {
+    container
+      .from("anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03")
+      .withMountedFile("/image.tar", build(ws).asTarball)
+      .withExec(["/syft", "scan", "oci-archive:/image.tar", "--output", "spdx-json=/sbom.spdx.json"])
+      .file("/sbom.spdx.json")
+  }
+
+  """
+  Gate on the image scan, publish every platform under every tag of the ref,
+  then sign the digest and attest the SBOM with cosign: with cosignKey, or
+  keyless with oidcToken. Returns the digest reference.
+  """
+  publish(
+    ws: Workspace!,
+    """
+    Git ref the build is for: a tag such as v1.2.3, or a branch.
+    """
+    ref: String!,
+    """
+    Repository URL, stamped as org.opencontainers.image.source.
+    """
+    source: String = null,
+    registryUsername: String = null,
+    registryPassword: Secret = null,
+    """
+    cosign private key (PEM).
+    """
+    cosignKey: Secret = null,
+    cosignPassword: Secret = null,
+    """
+    OIDC identity token for keyless Sigstore signing.
+    """
+    oidcToken: Secret = null,
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    scan(ws)
+    let host = name.split("/")[0] ?? ""
+    let labels = [
+      ["org.opencontainers.image.revision", ws.git.head.commitSha],
+      ["org.opencontainers.image.version", ref],
+      ["org.opencontainers.image.source", source ?? ""],
+    ].filter { kv => kv[1] != "" }
+    let variants = tool.platforms.map { p =>
+      labels.reduce(build(ws, platform: p)) { ctr, kv =>
+        ctr.withLabel(kv[0] ?? "", kv[1] ?? "").withAnnotation(kv[0] ?? "", kv[1] ?? "")
+      }
+    }
+    let first = variants[0]
+    if (first == null) {
+      raise "oci: platforms is empty"
+    }
+    let pusher = if (registryUsername != null and registryPassword != null) {
+      first.withRegistryAuth(host, registryUsername, registryPassword)
+    } else {
+      first
+    }
+    let digests = tool.tags(ws, ref).map { tag =>
+      pusher.publish(name + ":" + tag, platformVariants: variants.dropFirst(1))
+    }
+    let digest = digests[0] ?? ""
+    if (cosignKey != null or oidcToken != null) {
+      let cosign = container
+        .from("ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d")
+        .withEnvVariable("COSIGN_YES", "true")
+        .withMountedFile("/sbom.spdx.json", sbom(ws))
+      let authed = if (registryUsername != null and registryPassword != null) {
+        let auth = (registryUsername + ":" + registryPassword.plaintext).toBase64
+        cosign
+          .withEnvVariable("DOCKER_CONFIG", "/docker")
+          .withMountedSecret("/docker/config.json", setSecret("oci-cosign-auth-" + host, `{"auths":{"${host}":{"auth":"${auth}"}}}`))
+      } else {
+        cosign
+      }
+      let signer = if (cosignKey != null) {
+        authed
+          .withSecretVariable("COSIGN_KEY", cosignKey)
+          .withSecretVariable("COSIGN_PASSWORD", cosignPassword ?? setSecret("oci-cosign-empty-password", ""))
+      } else if (oidcToken != null) {
+        authed.withSecretVariable("SIGSTORE_ID_TOKEN", oidcToken)
+      } else {
+        authed
+      }
+      let keyFlags = if (cosignKey != null) { ["--key=env://COSIGN_KEY"] } else { [] }
+      signer
+        .withExec(["/ko-app/cosign", "sign"] + keyFlags + [digest])
+        .withExec(["/ko-app/cosign", "attest", "--type=spdxjson", "--predicate=/sbom.spdx.json"] + keyFlags + [digest])
+        .sync
+    }
+    digest
+  }
+}

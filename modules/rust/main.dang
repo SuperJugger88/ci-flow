@@ -1,0 +1,85 @@
+pub description = "Rust: rustfmt, clippy and cargo test for every crate or Cargo workspace"
+
+"""
+Cargo checks over every crate below the workspace cwd. A Cargo workspace is one
+crate: its members run with it.
+"""
+type Rust {
+  """
+  Rust toolchain image.
+  """
+  image: String! = "rust:1.100-slim"
+
+  """
+  Crates below the workspace cwd, keyed by directory.
+  """
+  crates(ws: Workspace!): Crates! {
+    let roots = ws.findRoots(markers: ["Cargo.toml"], exclude: ["**/target/**"])
+    Crates(
+      paths: roots.reject { p => roots.any { o => o != p and (o == "." or p.hasPrefix(o + "/")) } },
+      tool: self,
+    )
+  }
+}
+
+"""
+Crates, keyed by directory.
+"""
+type Crates @collection {
+  """
+  Crate directories, relative to the workspace cwd.
+  """
+  paths: [String!]! @keys
+
+  let tool: Rust!
+
+  """
+  The crate in this directory.
+  """
+  crate(path: String!): Crate! @get {
+    Crate(path: path, tool: tool)
+  }
+}
+
+"""
+A crate or Cargo workspace.
+"""
+type Crate {
+  """
+  Crate directory, relative to the workspace cwd.
+  """
+  path: String!
+
+  let tool: Rust!
+
+  """
+  Toolchain container with this crate mounted and Cargo caches attached.
+  """
+  env(ws: Workspace!): Container! {
+    container
+      .from(tool.image)
+      .withExec(["rustup", "component", "add", "rustfmt", "clippy"])
+      .withMountedCache("/usr/local/cargo/registry", cacheVolume("cargo-registry"))
+      .withMountedCache("/usr/local/cargo/git", cacheVolume("cargo-git"))
+      .withMountedCache("/target", cacheVolume("cargo-target-" + path))
+      .withEnvVariable("CARGO_TARGET_DIR", "/target")
+      .withMountedDirectory("/src", ws.directory(path, gitignore: true))
+      .withWorkdir("/src")
+  }
+
+  """
+  rustfmt, then clippy with warnings denied.
+  """
+  lint(ws: Workspace!): Void @check {
+    env(ws)
+      .withExec(["cargo", "fmt", "--all", "--check"])
+      .withExec(["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"])
+      .sync
+    null
+  }
+
+  test(ws: Workspace!): Void @check {
+    env(ws).withExec(["cargo", "test", "--workspace"]).sync
+    null
+  }
+}

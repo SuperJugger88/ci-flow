@@ -1,7 +1,7 @@
 # GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
 #
 #   include:
-#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.0.0
+#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.1.0
 #       inputs:
 #         engine: tcp://dagger-engine.ci.svc:1234
 #         runner-tags: [dagger]

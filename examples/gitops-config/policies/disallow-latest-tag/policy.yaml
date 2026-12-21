@@ -1,0 +1,19 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/description: Containers run images pinned by tag or digest, never `latest`, so every rollout is reproducible.
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, c.image.contains('@sha256:')
+        || (c.image.matches(':[^/:@]+$') && !c.image.endsWith(':latest')))
+      message: Pin container images by tag or digest; `latest` and untagged images are not allowed.

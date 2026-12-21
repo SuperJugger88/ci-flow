@@ -69,6 +69,17 @@ type CiFlow {
   """
   trivyDbRepository: String! = ""
 
+  """
+  Directories of plain Kubernetes manifests validated by kubeconform, e.g. `["apps"]`.
+  Empty disables the check: no file marks a manifest directory.
+  """
+  kubernetesManifests: [String!]! = []
+
+  """
+  Kyverno CLI release for policy tests; match the Kyverno running in the cluster.
+  """
+  kyvernoVersion: String! = "1.20.0"
+
   let proxyEnv: [[String!]!]! {
     [
       ["GOPROXY", goproxy],
@@ -130,6 +141,25 @@ type CiFlow {
       .withMountedDirectory(".", ws.directory(".", gitignore: true))
       .withExec(["trivy", "fs", "--scanners=vuln,secret,misconfig"] + trivyGate + ["."])
       .sync
+    null
+  }
+
+  """
+  Validate Kubernetes manifests against the API and CRD schemas (kubeconform, strict).
+  """
+  validateManifests(ws: Workspace!): Void @check {
+    kubernetesManifests.map { p => kubeconform.validate(manifests: ws.directory(p, gitignore: true)).sync }
+    null
+  }
+
+  """
+  Run every Kyverno policy test (`kyverno-test.yaml`): policies still deny what they must and admit the rest.
+  """
+  testPolicies(ws: Workspace!): Void @check {
+    let roots = ws.findRoots(markers: ["kyverno-test.yaml"])
+    if (roots[0] != null) {
+      kyverno.test(src: ws.directory(".", gitignore: true), kyvernoVersion: kyvernoVersion)
+    }
     null
   }
 

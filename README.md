@@ -15,12 +15,17 @@ CI-platform adapters that only connect to a persistent Dagger engine. Same comma
 
 ```toml
 [[include]]
-source = "github.com/superjugger88/ci-flow/_base@v2.0.0"
+source = "github.com/superjugger88/ci-flow/_base@v2.1.0"
 
 # Rust (`dagger/rust` reads Cargo.toml from the git root, so the repository must be a Cargo workspace root):
 # [modules.rust]
 # check.skip = []
 # generate.skip = []
+
+# Kubernetes manifests (GitOps repositories): kubeconform validates these directories.
+# Kyverno policy tests need no setting: every `kyverno-test.yaml` runs.
+# [modules.ci-flow.settings]
+# kubernetesManifests = ["apps"]
 ```
 
 Then pick how checks are triggered:
@@ -28,8 +33,8 @@ Then pick how checks are triggered:
 | Trigger | When | Setup |
 | --- | --- | --- |
 | Dagger Cloud Checks | GitHub / GitLab.com, internet allowed | `dagger cloud checks on`, no CI file |
-| GitLab component | self-hosted / air-gapped | `include: component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.0.0` with `inputs.engine` |
-| GitHub reusable workflow | GHES / self-hosted runners | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.0.0` with `engine` |
+| GitLab component | self-hosted / air-gapped | `include: component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.1.0` with `inputs.engine` |
+| GitHub reusable workflow | GHES / self-hosted runners | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.1.0` with `engine` |
 
 The adapters exist only for the self-hosted case: Dagger documents that a CI job there runs `dagger check`
 against a persistent engine. They install nothing: the job image is the engine image, which ships the CLI.
@@ -37,7 +42,7 @@ against a persistent engine. They install nothing: the job image is the engine i
 ```yaml
 # .gitlab-ci.yml
 include:
-  - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.0.0
+  - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.1.0
     inputs:
       engine: tcp://dagger-engine.ci.svc:1234
       runner-tags: [dagger]
@@ -47,7 +52,7 @@ include:
 # .github/workflows/ci.yml
 jobs:
   dagger:
-    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.0.0
+    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.1.0
     with:
       engine: ${{ vars.DAGGER_ENGINE }}
       publish: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' }}
@@ -110,6 +115,9 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
   [`gitops/values/renovate/values.yaml`](https://github.com/superjugger88/gitops/blob/main/values/renovate/values.yaml), so no repository carries a `renovate.json`.
 - `modules/ci-flow/` — toolchain containers with proxies; Trivy source scan; images built by the engine's
   Dockerfile frontend (no Docker daemon), scanned, SBOM'd, pushed multi-arch, signed with Cosign.
+  Kubernetes checks wrap Daggerverse modules that ship no `+check` functions:
+  [`act3-ai/dagger/kubeconform`](https://github.com/act3-ai/dagger/tree/main/kubeconform) (CRD schemas from the
+  Datree catalog, fetched at run time) and [`stuttgart-things/dagger/kyverno`](https://github.com/stuttgart-things/dagger/tree/main/kyverno).
 - `templates/dagger.yml` — GitLab CI/CD component (`templates/` is GitLab's required layout).
 - `.github/workflows/dagger.yml` — GitHub reusable workflow.
 - `modules/preset-tests/` — tests the preset; enabled only in the root `dagger.toml`. One check per `examples/*`
@@ -121,8 +129,9 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
   the examples.
 - `.github/workflows/ci.yml` — `dagger check` at the root through the reusable workflow.
 - `.github/zizmor.yml` — disables `self-repository`: it asks for `$/` in same-repo `uses:`, which actionlint rejects.
-- `examples/` — `go-service`, `python-service`, `web-app`, `rust-service` (own `Cargo.toml`/`Cargo.lock`) and
-  `platform-monorepo` (Cargo workspace for `billing-rust`, plus Go, Python and web apps).
+- `examples/` — `go-service`, `python-service`, `web-app`, `rust-service` (own `Cargo.toml`/`Cargo.lock`),
+  `platform-monorepo` (Cargo workspace for `billing-rust`, plus Go, Python and web apps) and
+  `gitops-config` (Argo CD `Application`s and a Kyverno policy with its test).
 
 ## Verify
 

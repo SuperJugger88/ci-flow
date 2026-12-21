@@ -1,7 +1,7 @@
 # GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
 #
 #   include:
-#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.2.0
+#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.3.0
 #       inputs:
 #         engine: tcp://dagger-engine.ci.svc:1234
 #         runner-tags: [dagger]
@@ -9,7 +9,8 @@
 # The job only connects the CLI to a persistent engine (DAGGER_ENGINE); nothing is installed
 # at runtime. Package proxies come from CI/CD variables (GOPROXY, NPM_CONFIG_REGISTRY,
 # UV_DEFAULT_INDEX, TRIVY_DB_REPOSITORY, TRIVY_JAVA_DB_REPOSITORY, TRIVY_CHECKS_BUNDLE_REPOSITORY),
-# image mirrors from the engine's engine.json. A COSIGN_KEY variable signs offline, without public Sigstore.
+# image mirrors from the engine's engine.json. Signing: COSIGN_KEY (key file, offline), else COSIGN_SIGNING_KEY
+# with OPENBAO_ADDR/OPENBAO_JWT_ROLE (OpenBao transit, the job's `openbao` ID token), else keyless Sigstore.
 spec:
   inputs:
     engine:
@@ -67,6 +68,8 @@ dagger-publish:
   id_tokens:
     SIGSTORE_ID_TOKEN:
       aud: sigstore
+    OPENBAO_ID_TOKEN:
+      aud: openbao
   variables:
     OCI_REPOSITORY: $[[ inputs.repository ]]
   script:
@@ -74,6 +77,8 @@ dagger-publish:
       export OCI_REPOSITORY="${OCI_REPOSITORY:-$CI_REGISTRY_IMAGE}"
       if [ -n "${COSIGN_KEY:-}" ]; then
         set -- --cosign-key env://COSIGN_KEY --cosign-password env://COSIGN_PASSWORD
+      elif [ -n "${COSIGN_SIGNING_KEY:-}" ]; then
+        set -- --oidc-token env://OPENBAO_ID_TOKEN
       else
         set -- --oidc-token env://SIGSTORE_ID_TOKEN
       fi

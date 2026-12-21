@@ -1,7 +1,7 @@
 # ci-flow workspace preset. A repository inherits it with one block in its `dagger.toml`:
 #
 #   [[include]]
-#   source = "github.com/superjugger88/ci-flow/_base@v2.2.0"
+#   source = "github.com/superjugger88/ci-flow/_base@v2.3.0"
 #
 # Modules activate only where their project markers exist. Override any setting per key,
 # disable a module with `check.skip = ["*"]`, select strict gates with `--env ci`.
@@ -33,6 +33,9 @@ pypiIndex = "env://UV_DEFAULT_INDEX"
 trivyDbRepository = "env://TRIVY_DB_REPOSITORY"
 trivyJavaDbRepository = "env://TRIVY_JAVA_DB_REPOSITORY"
 trivyChecksBundleRepository = "env://TRIVY_CHECKS_BUNDLE_REPOSITORY"
+signingKey = "env://COSIGN_SIGNING_KEY"
+openbaoAddress = "env://OPENBAO_ADDR"
+openbaoRole = "env://OPENBAO_JWT_ROLE"
 
 # Go
 [modules.go]

@@ -38,7 +38,9 @@ on:
       registry-password:
         required: false
       cosign-key:
-        description: Cosign private key (PEM), signs offline without public Sigstore; empty signs keyless with the job's OIDC token.
+        description: >-
+          Cosign private key (PEM), signs offline without public Sigstore. Empty: the COSIGN_SIGNING_KEY variable
+          (OpenBao transit, logged in with the job's OIDC token), else keyless Sigstore.
         required: false
       cosign-password:
         required: false
@@ -56,6 +58,9 @@ env:
   TRIVY_DB_REPOSITORY: ${{ vars.TRIVY_DB_REPOSITORY }}
   TRIVY_JAVA_DB_REPOSITORY: ${{ vars.TRIVY_JAVA_DB_REPOSITORY }}
   TRIVY_CHECKS_BUNDLE_REPOSITORY: ${{ vars.TRIVY_CHECKS_BUNDLE_REPOSITORY }}
+  COSIGN_SIGNING_KEY: ${{ vars.COSIGN_SIGNING_KEY }}
+  OPENBAO_ADDR: ${{ vars.OPENBAO_ADDR }}
+  OPENBAO_JWT_ROLE: ${{ vars.OPENBAO_JWT_ROLE }}
 
 jobs:
   check:
@@ -91,7 +96,9 @@ jobs:
       packages: write
       id-token: write
     env:
-      KEYLESS: ${{ secrets.cosign-key == '' }}
+      NEEDS_OIDC: ${{ secrets.cosign-key == '' }}
+      # OpenBao transit signing logs in with an `openbao` token; keyless signing needs a `sigstore` one.
+      OIDC_AUDIENCE: ${{ vars.COSIGN_SIGNING_KEY != '' && 'openbao' || 'sigstore' }}
     defaults:
       run:
         shell: bash
@@ -99,14 +106,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Request Sigstore OIDC token
-        if: env.KEYLESS == 'true'
+      - name: Request OIDC token
+        if: env.NEEDS_OIDC == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const token = await core.getIDToken('sigstore')
+            const token = await core.getIDToken(process.env.OIDC_AUDIENCE)
             core.setSecret(token)
-            core.exportVariable('SIGSTORE_ID_TOKEN', token)
+            core.exportVariable('OIDC_TOKEN', token)
       - name: Publish, sign and attest
         env:
           INPUT_ENV: ${{ inputs.environment }}
@@ -121,7 +128,7 @@ jobs:
           if [ -n "$COSIGN_KEY" ]; then
             set -- --cosign-key env://COSIGN_KEY --cosign-password env://COSIGN_PASSWORD
           else
-            set -- --oidc-token env://SIGSTORE_ID_TOKEN
+            set -- --oidc-token env://OIDC_TOKEN
           fi
           dagger --progress=plain -W . --env "$INPUT_ENV" \
             api call ci-flow images publish \

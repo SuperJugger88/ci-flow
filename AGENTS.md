@@ -11,7 +11,7 @@ No `dagger.json`, blueprints, toolchains or `dagger call`: use `dagger.toml`, mo
 - Environment-specific values (proxies, registries, engine) come from the tools' standard environment
   variables via `env://` settings — never literals in modules, Dockerfiles or CI files.
 - Nothing is installed at runtime: no `curl | sh`, `apk add` or Docker-in-Docker in CI or Dockerfiles.
-  CI jobs run in the engine image and connect to `DAGGER_ENGINE`.
+  CI jobs run in the engine image: they connect to `DAGGER_ENGINE`, or start that image's engine in the job.
 - Pin `.dang` images by `tag@sha256:...`. Example images run non-root and pass hadolint and Trivy HIGH/CRITICAL.
 - CI files pass inputs through `env:`, never `${{ }}` inside `run:` (zizmor checks this).
 

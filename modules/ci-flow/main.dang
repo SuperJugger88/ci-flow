@@ -70,6 +70,16 @@ type CiFlow {
   trivyDbRepository: String! = ""
 
   """
+  Trivy Java DB repository; internal mirror of `ghcr.io/aquasecurity/trivy-java-db` when air-gapped.
+  """
+  trivyJavaDbRepository: String! = ""
+
+  """
+  Trivy misconfiguration checks bundle repository; internal mirror of `ghcr.io/aquasecurity/trivy-checks`.
+  """
+  trivyChecksBundleRepository: String! = ""
+
+  """
   Directories of plain Kubernetes manifests validated by kubeconform, e.g. `["apps"]`.
   Empty disables the check: no file marks a manifest directory.
   """
@@ -118,8 +128,11 @@ type CiFlow {
   }
 
   let trivy: Container! {
-    let db = if (trivyDbRepository != "") { [["TRIVY_DB_REPOSITORY", trivyDbRepository]] } else { [] }
-    db.reduce(
+    [
+      ["TRIVY_DB_REPOSITORY", trivyDbRepository],
+      ["TRIVY_JAVA_DB_REPOSITORY", trivyJavaDbRepository],
+      ["TRIVY_CHECKS_BUNDLE_REPOSITORY", trivyChecksBundleRepository],
+    ].filter { kv => kv[1] != "" }.reduce(
       container
         .from("aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36")
         .withMountedCache("/root/.cache/trivy", cacheVolume("trivy"), sharing: CacheSharingMode.LOCKED)
@@ -305,7 +318,7 @@ type Image {
   """
   Gate on the image scan, publish the multi-arch index under every tag of `ref`,
   then sign the digest and attest the SBOM with Cosign (key or keyless OIDC).
-  `signingConfig` points Cosign at private Sigstore services when air-gapped.
+  A key signs offline (no Rekor/TSA) unless `signingConfig` points Cosign at private Sigstore services.
   """
   publish(
     ws: Workspace!,
@@ -354,6 +367,8 @@ type Image {
       }
       let withConfig = if (signingConfig != null) {
         withAuth.withMountedFile("/signing-config.json", signingConfig)
+      } else if (cosignKey != null) {
+        withAuth.withNewFile("/signing-config.json", `{"mediaType":"application/vnd.dev.sigstore.signingconfig.v0.2+json","rekorTlogConfig":{},"tsaConfig":{}}`)
       } else {
         withAuth
       }
@@ -367,7 +382,7 @@ type Image {
         withConfig
       }
       let flags = (if (cosignKey != null) { ["--key=env://COSIGN_KEY"] } else { [] })
-        + (if (signingConfig != null) { ["--signing-config=/signing-config.json"] } else { [] })
+        + (if (signingConfig != null or cosignKey != null) { ["--signing-config=/signing-config.json"] } else { [] })
       signer
         .withExec(["/ko-app/cosign", "sign"] + flags + [digest])
         .withExec(["/ko-app/cosign", "attest", "--type=spdxjson", "--predicate=/sbom.spdx.json"] + flags + [digest])

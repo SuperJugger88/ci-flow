@@ -31,6 +31,8 @@ gosumdb = "env://GOSUMDB"
 npmRegistry = "env://NPM_CONFIG_REGISTRY"
 pypiIndex = "env://UV_DEFAULT_INDEX"
 trivyDbRepository = "env://TRIVY_DB_REPOSITORY"
+trivyJavaDbRepository = "env://TRIVY_JAVA_DB_REPOSITORY"
+trivyChecksBundleRepository = "env://TRIVY_CHECKS_BUNDLE_REPOSITORY"
 
 # Go
 [modules.go]

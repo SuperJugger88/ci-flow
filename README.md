@@ -15,7 +15,7 @@ CI-platform adapters that only connect to a persistent Dagger engine. Same comma
 
 ```toml
 [[include]]
-source = "github.com/superjugger88/ci-flow/_base@v2.1.1"
+source = "github.com/superjugger88/ci-flow/_base@v2.2.0"
 
 # Rust (`dagger/rust` reads Cargo.toml from the git root, so the repository must be a Cargo workspace root):
 # [modules.rust]
@@ -33,8 +33,8 @@ Then pick how checks are triggered:
 | Trigger | When | Setup |
 | --- | --- | --- |
 | Dagger Cloud Checks | GitHub / GitLab.com, internet allowed | `dagger cloud checks on`, no CI file |
-| GitLab component | self-hosted / air-gapped | `include: component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.1.1` with `inputs.engine` |
-| GitHub reusable workflow | GHES / self-hosted runners | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.1.1` with `engine` |
+| GitLab component | self-hosted / air-gapped | `include: component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.2.0` with `inputs.engine` |
+| GitHub reusable workflow | GHES / self-hosted runners | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.2.0` with `engine` |
 
 The adapters exist only for the self-hosted case: Dagger documents that a CI job there runs `dagger check`
 against a persistent engine. They install nothing: the job image is the engine image, which ships the CLI.
@@ -42,7 +42,7 @@ against a persistent engine. They install nothing: the job image is the engine i
 ```yaml
 # .gitlab-ci.yml
 include:
-  - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.1.1
+  - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.2.0
     inputs:
       engine: tcp://dagger-engine.ci.svc:1234
       runner-tags: [dagger]
@@ -52,10 +52,13 @@ include:
 # .github/workflows/ci.yml
 jobs:
   dagger:
-    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.1.1
+    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.2.0
     with:
       engine: ${{ vars.DAGGER_ENGINE }}
       publish: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' }}
+    secrets:
+      cosign-key: ${{ secrets.COSIGN_KEY }}
+      cosign-password: ${{ secrets.COSIGN_PASSWORD }}
     permissions:
       contents: read
       packages: write
@@ -89,9 +92,10 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 | `GOPROXY`, `GOSUMDB` | `dagger/go` downloads, golangci-lint, staticcheck, Dockerfile builds |
 | `NPM_CONFIG_REGISTRY` | `dagger/vitest`, Dockerfile builds |
 | `UV_DEFAULT_INDEX` | ruff, pytest, uv, ty, Dockerfile builds |
-| `TRIVY_DB_REPOSITORY` | Trivy vulnerability DB mirror |
+| `TRIVY_DB_REPOSITORY`, `TRIVY_JAVA_DB_REPOSITORY`, `TRIVY_CHECKS_BUNDLE_REPOSITORY` | Trivy vulnerability DBs and checks bundle mirrors |
 | `OCI_REPOSITORY` | image publish target |
-| `COSIGN_KEY`, `COSIGN_PASSWORD`, `COSIGN_SIGNING_CONFIG` | signing without public Sigstore |
+| `COSIGN_KEY`, `COSIGN_PASSWORD` | offline signing: no Rekor, Fulcio or TSA; verify with the public key and `--insecure-ignore-tlog` |
+| `COSIGN_SIGNING_CONFIG` | private Sigstore services instead of offline key signing |
 
 - **Images** (toolchains, scanners, base images) resolve through registry mirrors in the engine's
   `engine.json` (`/etc/dagger/engine.json`), pointed at the proxy repositories (e.g. Artifact Keeper).

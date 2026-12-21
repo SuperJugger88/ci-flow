@@ -38,7 +38,7 @@ on:
       registry-password:
         required: false
       cosign-key:
-        description: Cosign private key (PEM); empty signs keyless with the job's OIDC token.
+        description: Cosign private key (PEM), signs offline without public Sigstore; empty signs keyless with the job's OIDC token.
         required: false
       cosign-password:
         required: false
@@ -54,6 +54,8 @@ env:
   NPM_CONFIG_REGISTRY: ${{ vars.NPM_CONFIG_REGISTRY }}
   UV_DEFAULT_INDEX: ${{ vars.UV_DEFAULT_INDEX }}
   TRIVY_DB_REPOSITORY: ${{ vars.TRIVY_DB_REPOSITORY }}
+  TRIVY_JAVA_DB_REPOSITORY: ${{ vars.TRIVY_JAVA_DB_REPOSITORY }}
+  TRIVY_CHECKS_BUNDLE_REPOSITORY: ${{ vars.TRIVY_CHECKS_BUNDLE_REPOSITORY }}
 
 jobs:
   check:

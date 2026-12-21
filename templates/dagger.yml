@@ -1,14 +1,15 @@
 # GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
 #
 #   include:
-#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.1.1
+#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.2.0
 #       inputs:
 #         engine: tcp://dagger-engine.ci.svc:1234
 #         runner-tags: [dagger]
 #
 # The job only connects the CLI to a persistent engine (DAGGER_ENGINE); nothing is installed
 # at runtime. Package proxies come from CI/CD variables (GOPROXY, NPM_CONFIG_REGISTRY,
-# UV_DEFAULT_INDEX, TRIVY_DB_REPOSITORY), image mirrors from the engine's engine.json.
+# UV_DEFAULT_INDEX, TRIVY_DB_REPOSITORY, TRIVY_JAVA_DB_REPOSITORY, TRIVY_CHECKS_BUNDLE_REPOSITORY),
+# image mirrors from the engine's engine.json. A COSIGN_KEY variable signs offline, without public Sigstore.
 spec:
   inputs:
     engine:

@@ -8,7 +8,7 @@
 #
 # The job only connects the CLI to a persistent engine (DAGGER_ENGINE); nothing is installed
 # at runtime. Package proxies come from CI/CD variables (GOPROXY, NPM_CONFIG_REGISTRY,
-# UV_DEFAULT_INDEX, TRIVY_DB_REPOSITORY, TRIVY_JAVA_DB_REPOSITORY, TRIVY_CHECKS_BUNDLE_REPOSITORY),
+# UV_DEFAULT_INDEX, ALPINE_MIRROR, TRIVY_DB_REPOSITORY, TRIVY_JAVA_DB_REPOSITORY, TRIVY_CHECKS_BUNDLE_REPOSITORY),
 # image mirrors from the engine's engine.json. Signing: COSIGN_KEY (key file, offline), else COSIGN_SIGNING_KEY
 # with OPENBAO_ADDR/OPENBAO_JWT_ROLE (OpenBao transit, the job's `openbao` ID token), else keyless Sigstore.
 spec:

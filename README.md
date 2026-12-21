@@ -15,7 +15,7 @@ CI-platform adapters that only connect to a persistent Dagger engine. Same comma
 
 ```toml
 [[include]]
-source = "github.com/superjugger88/ci-flow/_base@v2.3.0"
+source = "github.com/superjugger88/ci-flow/_base@v2.4.0"
 
 # Rust (`dagger/rust` reads Cargo.toml from the git root, so the repository must be a Cargo workspace root):
 # [modules.rust]
@@ -38,8 +38,8 @@ Then pick how checks are triggered:
 | Trigger | When | Setup |
 | --- | --- | --- |
 | Dagger Cloud Checks | GitHub / GitLab.com, internet allowed | `dagger cloud checks on`, no CI file |
-| GitLab component | self-hosted / air-gapped | `include: component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.3.0` with `inputs.engine` |
-| GitHub reusable workflow | GHES / self-hosted runners | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.3.0` with `engine` |
+| GitLab component | self-hosted / air-gapped | `include: component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.4.0` with `inputs.engine` |
+| GitHub reusable workflow | GHES / self-hosted runners | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.4.0` with `engine` |
 
 The adapters exist only for the self-hosted case: Dagger documents that a CI job there runs `dagger check`
 against a persistent engine. They install nothing: the job image is the engine image, which ships the CLI.
@@ -47,7 +47,7 @@ against a persistent engine. They install nothing: the job image is the engine i
 ```yaml
 # .gitlab-ci.yml
 include:
-  - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.3.0
+  - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.4.0
     inputs:
       engine: tcp://dagger-engine.ci.svc:1234
       runner-tags: [dagger]
@@ -57,7 +57,7 @@ include:
 # .github/workflows/ci.yml
 jobs:
   dagger:
-    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.3.0
+    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.4.0
     with:
       engine: ${{ vars.DAGGER_ENGINE }}
       publish: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' }}
@@ -94,6 +94,7 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 | `GOPROXY`, `GOSUMDB` | `dagger/go` downloads, golangci-lint, staticcheck, Dockerfile builds |
 | `NPM_CONFIG_REGISTRY` | `dagger/vitest`, Dockerfile builds |
 | `UV_DEFAULT_INDEX` | ruff, pytest, uv, ty, Dockerfile builds |
+| `ALPINE_MIRROR` | `apk` in the toolchain containers, including the C compiler `-race` needs under `--env ci` |
 | `TRIVY_DB_REPOSITORY`, `TRIVY_JAVA_DB_REPOSITORY`, `TRIVY_CHECKS_BUNDLE_REPOSITORY` | Trivy vulnerability DBs and checks bundle mirrors |
 | `OCI_REPOSITORY` | image publish target |
 | `COSIGN_SIGNING_KEY`, `OPENBAO_ADDR`, `OPENBAO_JWT_ROLE` | signing with a KMS key in OpenBao transit (`hashivault://<key>`): the job's OIDC token (audience `openbao`) logs in to the JWT role; no private key in CI |

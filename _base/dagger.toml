@@ -1,7 +1,7 @@
 # ci-flow workspace preset. A repository inherits it with one block in its `dagger.toml`:
 #
 #   [[include]]
-#   source = "github.com/superjugger88/ci-flow/_base@v2.3.0"
+#   source = "github.com/superjugger88/ci-flow/_base@v2.4.0"
 #
 # Modules activate only where their project markers exist. Override any setting per key,
 # disable a module with `check.skip = ["*"]`, select strict gates with `--env ci`.
@@ -30,6 +30,7 @@ goproxy = "env://GOPROXY"
 gosumdb = "env://GOSUMDB"
 npmRegistry = "env://NPM_CONFIG_REGISTRY"
 pypiIndex = "env://UV_DEFAULT_INDEX"
+alpineMirror = "env://ALPINE_MIRROR"
 trivyDbRepository = "env://TRIVY_DB_REPOSITORY"
 trivyJavaDbRepository = "env://TRIVY_JAVA_DB_REPOSITORY"
 trivyChecksBundleRepository = "env://TRIVY_CHECKS_BUNDLE_REPOSITORY"
@@ -121,6 +122,8 @@ source = "github.com/typesafe-ai/daggerverse/zizmor@c767598f396c3ab3ccd59a1ee85a
 # Strict gates: `dagger check --env ci`
 [env.ci.modules.go.settings]
 goflags = "-race"
+# -race needs a C compiler; this base brings it from the Alpine mirror. Tests then use `goVersion`, not go.mod's.
+base = "dag://ci-flow/go-race"
 
 [env.ci.modules.rust.settings]
 locked = true

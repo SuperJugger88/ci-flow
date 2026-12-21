@@ -29,7 +29,13 @@ type CiFlow {
   pypiIndex: String! = ""
 
   """
-  Go toolchain for the lint containers; tests still follow each go.mod.
+  Alpine package mirror (ALPINE_MIRROR) for `apk` in the toolchain containers, laid out as
+  `https://dl-cdn.alpinelinux.org/alpine` (`<branch>/<repository>`), e.g. `https://artifacts.internal/alpine/alpine-remote`.
+  """
+  alpineMirror: String! = ""
+
+  """
+  Go toolchain for the lint containers and the `-race` base; other tests follow each go.mod.
   """
   goVersion: String! = "1.27"
 
@@ -133,7 +139,12 @@ type CiFlow {
   }
 
   let withProxies(ctr: Container!): Container! {
-    proxyEnv.reduce(ctr) { c, kv => c.withEnvVariable(kv[0] ?? "", kv[1] ?? "") }
+    let env = proxyEnv.reduce(ctr) { c, kv => c.withEnvVariable(kv[0] ?? "", kv[1] ?? "") }
+    if (alpineMirror == "") {
+      env
+    } else {
+      env.withExec(["sed", "-i", "-E", "s#^[a-z]+://.*/(v[0-9]+[.][0-9]+|edge)/#" + alpineMirror.trimSuffix("/") + "/\\1/#", "/etc/apk/repositories"])
+    }
   }
 
   """
@@ -141,6 +152,14 @@ type CiFlow {
   """
   go: Container! {
     withProxies(container.from("golang:" + goVersion + "-alpine"))
+  }
+
+  """
+  Go toolchain with a C compiler for `-race`, as the `dagger/go` base: the compiler comes from the
+  Alpine mirror, where the default image would fetch it from the public CDN.
+  """
+  goRace: Container! {
+    go.withExec(["apk", "add", "--no-cache", "build-base"])
   }
 
   """

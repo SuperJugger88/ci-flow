@@ -1,20 +1,21 @@
 # GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
 #
 #   include:
-#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.3.0
-#       inputs:
-#         engine: tcp://dagger-engine.ci.svc:1234
-#         runner-tags: [dagger]
+#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.7.0
 #
-# The job only connects the CLI to a persistent engine (DAGGER_ENGINE); nothing is installed
-# at runtime. Package proxies come from CI/CD variables (GOPROXY, NPM_CONFIG_REGISTRY,
+# The job only connects the CLI to a persistent engine: the DAGGER_ENGINE CI/CD variable (group or
+# instance), which outranks the `engine` input as every settings variable outranks job variables.
+# Nothing is installed at runtime. Package proxies come from CI/CD variables (GOPROXY, NPM_CONFIG_REGISTRY,
 # UV_DEFAULT_INDEX, ALPINE_MIRROR, TRIVY_DB_REPOSITORY, TRIVY_JAVA_DB_REPOSITORY, TRIVY_CHECKS_BUNDLE_REPOSITORY),
 # image mirrors from the engine's engine.json. Signing: COSIGN_KEY (key file, offline), else COSIGN_SIGNING_KEY
 # with OPENBAO_ADDR/OPENBAO_JWT_ROLE (OpenBao transit, the job's `openbao` ID token), else keyless Sigstore.
 spec:
   inputs:
     engine:
-      description: DAGGER_ENGINE address of the persistent engine, e.g. tcp://dagger-engine.ci.svc:1234 or kube-pod://dagger-engine-0?namespace=dagger.
+      description: >-
+        DAGGER_ENGINE address of the persistent engine, e.g. tcp://dagger-engine.dagger.svc.cluster.local:1234;
+        empty uses the DAGGER_ENGINE CI/CD variable.
+      default: ""
     image:
       description: Job image carrying the Dagger CLI at the engine's version; point it at the internal registry when air-gapped.
       default: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65

@@ -1,6 +1,7 @@
-# Reusable workflow: run workspace checks and release images on a self-hosted Dagger engine.
-# Jobs run in the engine image (it carries the CLI) and only connect to DAGGER_ENGINE;
-# nothing is installed at runtime. Package proxies come from repository/org variables.
+# Reusable workflow: run workspace checks and release images with Dagger.
+# Jobs run in the engine image (it carries the CLI and the engine): they connect to DAGGER_ENGINE when it is
+# set, else start the engine inside the job (GitHub-hosted runners). Nothing is installed at runtime;
+# package proxies come from repository/org variables.
 name: dagger
 
 on:
@@ -8,8 +9,8 @@ on:
     inputs:
       engine:
         description: >-
-          DAGGER_ENGINE address of the persistent engine, e.g. tcp://dagger-engine.ci.svc:1234, or `cloud`.
-          Empty or `-` skips every job, which required status checks count as passed.
+          DAGGER_ENGINE address of a persistent engine, e.g. tcp://dagger-engine.ci.svc:1234, or `cloud`.
+          Empty starts an engine inside the job container (privileged, cold cache).
         type: string
         default: ""
       image:
@@ -18,8 +19,7 @@ on:
         default: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65
       runs-on:
         description: >-
-          Runner labels as JSON, e.g. '"homelab-dagger"' (an ARC scale set) or '["self-hosted", "dagger"]'; empty
-          (an unset repository variable) falls back to ubuntu-latest.
+          Runner labels as JSON, e.g. '["self-hosted", "dagger"]'; empty falls back to ubuntu-latest.
         type: string
         default: '"ubuntu-latest"'
       environment:
@@ -68,12 +68,12 @@ env:
   OPENBAO_JWT_ROLE: ${{ vars.OPENBAO_JWT_ROLE }}
 
 jobs:
-  # Skipped inside this workflow, not by the caller, so the required check `dagger / check` always reports.
   check:
-    if: inputs.engine != '' && inputs.engine != '-'
     runs-on: ${{ fromJSON(inputs.runs-on || '"ubuntu-latest"') }}
-    container:
+    container: &container
       image: ${{ inputs.image }} # zizmor: ignore[unpinned-images] caller-supplied, default is digest-pinned
+      # The in-job engine needs privileges and a state directory off the container's overlay filesystem.
+      options: ${{ inputs.engine == '' && '--privileged --volume /var/lib/dagger' || '' }}
     permissions:
       contents: read
     defaults:
@@ -84,6 +84,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - &start-engine
+        name: Start the engine in the job
+        if: inputs.engine == ''
+        run: |
+          dagger-entrypoint.sh > /tmp/dagger-engine.log 2>&1 &
+          for _ in $(seq 60); do [ -S /run/dagger/engine.sock ] && exit 0; sleep 1; done
+          cat /tmp/dagger-engine.log
+          exit 1
       - name: dagger check
         env:
           INPUT_ENV: ${{ inputs.environment }}
@@ -96,8 +104,7 @@ jobs:
     if: inputs.publish
     needs: [check]
     runs-on: ${{ fromJSON(inputs.runs-on || '"ubuntu-latest"') }}
-    container:
-      image: ${{ inputs.image }} # zizmor: ignore[unpinned-images] caller-supplied, default is digest-pinned
+    container: *container
     permissions:
       contents: read
       packages: write
@@ -113,6 +120,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *start-engine
       - name: Request OIDC token
         if: env.NEEDS_OIDC == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

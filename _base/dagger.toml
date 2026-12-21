@@ -1,7 +1,7 @@
 # ci-flow workspace preset. A repository inherits it with one block in its `dagger.toml`:
 #
 #   [[include]]
-#   source = "github.com/superjugger88/ci-flow/_base@v2.6.0"
+#   source = "github.com/superjugger88/ci-flow/_base@v2.7.0"
 #
 # Modules activate only where their project markers exist. Override any setting per key,
 # disable a module with `check.skip = ["*"]`, select strict gates with `--env ci`.

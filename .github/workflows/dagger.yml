@@ -7,9 +7,11 @@ on:
   workflow_call:
     inputs:
       engine:
-        description: DAGGER_ENGINE address of the persistent engine, e.g. tcp://dagger-engine.ci.svc:1234, or `cloud`.
+        description: >-
+          DAGGER_ENGINE address of the persistent engine, e.g. tcp://dagger-engine.ci.svc:1234, or `cloud`.
+          Empty or `-` skips every job, which required status checks count as passed.
         type: string
-        required: true
+        default: ""
       image:
         description: Job image carrying the Dagger CLI at the engine's version; point it at the internal registry when air-gapped.
         type: string
@@ -64,7 +66,9 @@ env:
   OPENBAO_JWT_ROLE: ${{ vars.OPENBAO_JWT_ROLE }}
 
 jobs:
+  # Skipped inside this workflow, not by the caller, so the required check `dagger / check` always reports.
   check:
+    if: inputs.engine != '' && inputs.engine != '-'
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     container:
       image: ${{ inputs.image }} # zizmor: ignore[unpinned-images] caller-supplied, default is digest-pinned

@@ -15,8 +15,7 @@ concurrency:
 
 jobs:
   dagger:
-    # Skipped until the repository variable DAGGER_ENGINE points at an engine (`-` is the placeholder).
-    if: vars.DAGGER_ENGINE != '' && vars.DAGGER_ENGINE != '-'
+    # Checks skip until the repository variable DAGGER_ENGINE points at an engine (`-` is the placeholder).
     uses: ./.github/workflows/dagger.yml
     with:
       engine: ${{ vars.DAGGER_ENGINE }}

@@ -9,28 +9,28 @@ Dockerfile builds as build args, so one setting serves checks and releases.
 """
 type CiFlow {
   """
-  Go module proxy (GOPROXY), e.g. `https://artifacts.internal/api/go/go-remote,off`.
+  Go module proxy (GOPROXY), e.g. `https://artifacts.homelab.internal/go/go-remote,off`.
   """
   goproxy: String! = ""
 
   """
-  Go checksum database (GOSUMDB), e.g. `sum.golang.org https://artifacts.internal/api/go/sumdb`, or `off`.
+  Go checksum database (GOSUMDB), e.g. `sum.golang.org` (fetched through GOPROXY when the proxy serves `/sumdb/`), or `off`.
   """
   gosumdb: String! = ""
 
   """
-  npm registry (NPM_CONFIG_REGISTRY), e.g. `https://artifacts.internal/api/npm/npm-remote/`.
+  npm registry (NPM_CONFIG_REGISTRY), e.g. `https://artifacts.homelab.internal/npm/npm/` (the virtual npm repository).
   """
   npmRegistry: String! = ""
 
   """
-  Python package index (UV_DEFAULT_INDEX, PIP_INDEX_URL), e.g. `https://artifacts.internal/api/pypi/pypi-remote/simple`.
+  Python package index (UV_DEFAULT_INDEX, PIP_INDEX_URL), e.g. `https://artifacts.homelab.internal/pypi/pypi/simple`.
   """
   pypiIndex: String! = ""
 
   """
   Alpine package mirror (ALPINE_MIRROR) for `apk` in the toolchain containers, laid out as
-  `https://dl-cdn.alpinelinux.org/alpine` (`<branch>/<repository>`), e.g. `https://artifacts.internal/alpine/alpine-remote`.
+  `https://dl-cdn.alpinelinux.org/alpine` (`<branch>/<repository>`), e.g. `https://artifacts.homelab.internal/alpine/alpine-remote`.
   """
   alpineMirror: String! = ""
 

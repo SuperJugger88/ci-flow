@@ -17,7 +17,9 @@ on:
         type: string
         default: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65
       runs-on:
-        description: Runner labels as JSON, e.g. '["self-hosted", "dagger"]'.
+        description: >-
+          Runner labels as JSON, e.g. '"homelab-dagger"' (an ARC scale set) or '["self-hosted", "dagger"]'; empty
+          (an unset repository variable) falls back to ubuntu-latest.
         type: string
         default: '"ubuntu-latest"'
       environment:
@@ -69,7 +71,7 @@ jobs:
   # Skipped inside this workflow, not by the caller, so the required check `dagger / check` always reports.
   check:
     if: inputs.engine != '' && inputs.engine != '-'
-    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    runs-on: ${{ fromJSON(inputs.runs-on || '"ubuntu-latest"') }}
     container:
       image: ${{ inputs.image }} # zizmor: ignore[unpinned-images] caller-supplied, default is digest-pinned
     permissions:
@@ -93,7 +95,7 @@ jobs:
   publish:
     if: inputs.publish
     needs: [check]
-    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    runs-on: ${{ fromJSON(inputs.runs-on || '"ubuntu-latest"') }}
     container:
       image: ${{ inputs.image }} # zizmor: ignore[unpinned-images] caller-supplied, default is digest-pinned
     permissions:

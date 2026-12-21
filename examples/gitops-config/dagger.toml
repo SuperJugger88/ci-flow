@@ -1,5 +1,0 @@
-[[include]]
-source = "../../_base"
-
-[modules.ci-flow.settings]
-kubernetesManifests = ["apps"]

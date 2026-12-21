@@ -44,4 +44,4 @@ check.skip = ["*"]
 check.skip = ["*"]
 
 [modules.ci-flow]
-check.skip = ["images/**", "test-policies"]
+check.skip = ["images/**"]

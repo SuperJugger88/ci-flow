@@ -16,7 +16,7 @@ on:
       image:
         description: Job image carrying the Dagger CLI at the engine's version; point it at the internal registry when air-gapped.
         type: string
-        default: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65
+        default: registry.dagger.io/engine:v1.0.0@sha256:9d95178c4495e08fa68a55cab610ff35a855cca13a19c3a77f3628c2ceb96da9
       runs-on:
         description: >-
           Runner labels as JSON, e.g. '["self-hosted", "dagger"]'; empty falls back to ubuntu-latest.

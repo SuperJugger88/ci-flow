@@ -1,13 +1,5 @@
 name = "ci-flow"
-engineVersion = "v1.0.0-beta.33"
 
-[runtime]
-source = "dang"
-
-[[dependencies]]
-name = "kubeconform"
-source = "github.com/act3-ai/dagger/kubeconform@v0.1.1"
-
-[[dependencies]]
-name = "kyverno"
-source = "github.com/stuttgart-things/dagger/kyverno@ad1b1b1cbfdeb81deec570cb0b25032ec1bc2d76"
+[entrypoint]
+kind = "dang"
+source = "./internal/dagger/entrypoint"

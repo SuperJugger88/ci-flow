@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "files": {
+    "cmd/ci-flow-dispatch/main.go": "446a0348a712f46ff26be67556ee94175c3760b29e93076a7373269083e52168",
+    "dagger.gen.go": "ae12a57e2d14095bf3008f65d726f5300f31c2aa55ade63769a2172d40b68705",
+    "internal/dagger/dagger.gen.go": "8e9bade613484d9afd9d93375fc54f98cb9df163133c1ef2543dba720c07a2b5",
+    "internal/dagger/entrypoint/main.dang": "e14cf2f97c22acb9d49f3e81e5afb59135e7ee866d01484de69f6565a6a3878e",
+    "internal/dagger/entrypoint/runtime/dagger.gen.go.src": "4d8d591475547e88c6346230f518c0b1c2d5295bf7ad5ec2785157a580c3ab63",
+    "internal/dagger/entrypoint/runtime/main.go.src": "f0cb8769a778f967a680db64e5f44f657707646eace4258bd81c21fd26e01c5d"
+  }
+}

@@ -14,7 +14,7 @@ CI-platform adapters that run the engine image. Same commands on a laptop, an ag
 
 ```toml
 [[include]]
-source = "github.com/superjugger88/ci-flow/_base@v2.8.0"
+source = "github.com/superjugger88/ci-flow/_base@v2.8.1"
 
 # Rust (`dagger/rust` reads Cargo.toml from the git root, so the repository must be a Cargo workspace root):
 # [modules.rust]
@@ -41,8 +41,8 @@ Then pick how checks are triggered:
 | Trigger | When | Setup |
 | --- | --- | --- |
 | Dagger Cloud Checks | GitHub / GitLab.com, internet allowed | `dagger cloud checks on`, no CI file |
-| GitLab component | self-hosted GitLab, air-gapped | `include: component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.8.0`; `DAGGER_ENGINE` as a group CI/CD variable |
-| GitHub reusable workflow | GitHub-hosted runners, or self-hosted with an engine | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.8.0` |
+| GitLab component | self-hosted GitLab, air-gapped | `include: component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.8.1`; `DAGGER_ENGINE` as a group CI/CD variable |
+| GitHub reusable workflow | GitHub-hosted runners, or self-hosted with an engine | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.8.1` |
 
 The adapters install nothing: the job image is the engine image, which ships the CLI and the engine.
 With `engine` set (GitLab always, through `DAGGER_ENGINE`), the job connects to a persistent engine whose
@@ -52,7 +52,7 @@ privileged container: no infrastructure, but a cold cache per run.
 ```yaml
 # .gitlab-ci.yml (DAGGER_ENGINE, package proxies and signing come from group CI/CD variables)
 include:
-  - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.8.0
+  - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.8.1
     inputs:
       github-repository: superjugger88/iac   # optional: report the pipeline to GitHub
 ```
@@ -67,7 +67,7 @@ GitLab group `homelab` (projects and token from `iac`). With `github-repository`
 # .github/workflows/ci.yml
 jobs:
   dagger:
-    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.8.0
+    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.8.1
     with:
       publish: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' }}
     permissions:
@@ -81,7 +81,6 @@ jobs:
 ```sh
 dagger check                        # every check at or below cwd
 dagger check --env ci               # strict gates: -race, --locked, deny warnings, hadolint warnings
-dagger check --since=origin/main    # only checks affected by the branch
 dagger generate -y                  # formatters, lockfiles, go generate, zizmor fixes
 OCI_REPOSITORY=registry.internal/platform \
   dagger api call ci-flow images publish --ref v1.2.3 \

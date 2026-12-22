@@ -1,0 +1,5 @@
+# Pipeline of this repository's GitLab mirror (gitops `git-mirror`): the component checks itself at this commit.
+include:
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_PATH/dagger@$CI_COMMIT_SHA
+    inputs:
+      github-repository: superjugger88/ci-flow

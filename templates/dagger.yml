@@ -1,7 +1,7 @@
 # GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
 #
 #   include:
-#     - component: $CI_SERVER_FQDN/superjugger88/ci-flow/dagger@v2.7.0
+#     - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.8.0
 #
 # The job only connects the CLI to a persistent engine: the DAGGER_ENGINE CI/CD variable (group or
 # instance), which outranks the `engine` input as every settings variable outranks job variables.
@@ -18,7 +18,7 @@ spec:
       default: ""
     image:
       description: Job image carrying the Dagger CLI at the engine's version; point it at the internal registry when air-gapped.
-      default: registry.dagger.io/engine:v1.0.0-beta.33@sha256:8a06c8ce9be6a1773ec97b0f6a29f512b76b72229a9800b10767c93d75c0fb65
+      default: registry.dagger.io/engine:v1.0.0@sha256:9d95178c4495e08fa68a55cab610ff35a855cca13a19c3a77f3628c2ceb96da9
     runner-tags:
       description: Runner tags for every job.
       type: array
@@ -33,6 +33,14 @@ spec:
       default: test
     publish-stage:
       default: deploy
+    github-repository:
+      description: >-
+        GitHub repository this project mirrors, e.g. superjugger88/gitops: the pipeline result is reported to the
+        mirrored commit as status `gitlab/<project>`, with the GITHUB_STATUS_TOKEN CI/CD variable. Empty reports nothing.
+      default: ""
+    status-image:
+      description: Image of the GitHub status jobs (curl); point it at the internal registry when air-gapped.
+      default: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
 ---
 .dagger:
   image:
@@ -59,7 +67,8 @@ dagger-check:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_TAG
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    # Every branch: mirrored projects get their changes as branches, never as merge requests.
+    - if: $CI_COMMIT_BRANCH
 
 dagger-publish:
   extends: .dagger
@@ -96,3 +105,34 @@ dagger-publish:
   rules:
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+.github-status:
+  image:
+    name: $[[ inputs.status-image ]]
+    entrypoint: [""]
+  stage: .post
+  tags: $[[ inputs.runner-tags ]]
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - >-
+      curl -fsS -o /dev/null -X POST
+      -H "Authorization: Bearer $GITHUB_STATUS_TOKEN" -H "Accept: application/vnd.github+json"
+      -d "{\"state\":\"$GITHUB_STATE\",\"context\":\"gitlab/$CI_PROJECT_NAME\",\"target_url\":\"$CI_PIPELINE_URL\"}"
+      "https://api.github.com/repos/$[[ inputs.github-repository ]]/statuses/$CI_COMMIT_SHA"
+
+github-status-success:
+  extends: .github-status
+  variables:
+    GITHUB_STATE: success
+  rules:
+    - if: '$GITHUB_STATUS_TOKEN && "$[[ inputs.github-repository ]]" != ""'
+      when: on_success
+
+github-status-failure:
+  extends: .github-status
+  variables:
+    GITHUB_STATE: failure
+  rules:
+    - if: '$GITHUB_STATUS_TOKEN && "$[[ inputs.github-repository ]]" != ""'
+      when: on_failure

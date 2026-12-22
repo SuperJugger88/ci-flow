@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "files": {
+    "dagger.gen.go": "152bb4914730a045b48b1cefaf3caf39ddc64897815fc73e80f6b2ec2307a445",
+    "kyverno.gen.go": "cad5bda4418cba34addce5ad24e0834aeddb44d5e62932d8ebaf7dd1af589dbc"
+  }
+}

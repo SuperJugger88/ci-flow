@@ -1,0 +1,12 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ci-flow
+  description: Dagger presets and the ci-flow Go module every homelab repository checks with
+  annotations:
+    github.com/project-slug: superjugger88/ci-flow
+spec:
+  type: library
+  lifecycle: production
+  owner: group:platform-admins
+  system: homelab

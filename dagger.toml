@@ -45,3 +45,18 @@ check.skip = ["*"]
 
 [modules.ci-flow]
 check.skip = ["images/**"]
+
+[modules.go-sdk]
+source = "dagger.io/sdk/go"
+
+[sdks.go]
+module = "go-sdk"
+
+[sdks.go.scopes."modules/ci-flow"]
+is-module = true
+name = "ci-flow"
+clients = ["github.com/act3-ai/dagger/kubeconform@v0.1.1", "github.com/stuttgart-things/dagger/kyverno@ad1b1b1cbfdeb81deec570cb0b25032ec1bc2d76"]
+
+[sdks.go.scopes."modules/preset-tests"]
+is-module = true
+name = "preset-tests"

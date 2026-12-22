@@ -1,11 +1,3 @@
-# Local Dagger 1.0 beta for this workspace (system-wide stable stays on zerobrew).
-# Betas ship to dl.dagger.io rather than GitHub Releases, so use the http backend
-# with GitHub tag discovery for `mise outdated` / `mise upgrade`.
-[tools."http:dagger"]
-version = "1.0.0-beta.33"
-url = 'https://dl.dagger.io/dagger/releases/{{ version }}/dagger_v{{ version }}_{{ os(macos="darwin") }}_{{ arch(x64="amd64") }}.tar.gz'
-checksum_url = "https://dl.dagger.io/dagger/releases/{{ version }}/checksums.txt"
-version_list_url = "https://api.github.com/repos/dagger/dagger/tags?per_page=100"
-version_expr = 'map(filter(fromJSON(body), { #.name matches "^v[0-9]" }), { trimPrefix(#.name, "v") })'
-version_order = "semver"
-prerelease = true
+# Team toolchain for this repository; end environments get theirs from provision/environments (Flox).
+[tools]
+dagger = "1.0.0"

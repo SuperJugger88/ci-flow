@@ -1,7 +1,7 @@
 # GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
 #
 #   include:
-#     - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.8.0
+#     - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.8.1
 #
 # The job only connects the CLI to a persistent engine: the DAGGER_ENGINE CI/CD variable (group or
 # instance), which outranks the `engine` input as every settings variable outranks job variables.
@@ -60,10 +60,9 @@ dagger-check:
   stage: $[[ inputs.check-stage ]]
   variables:
     GIT_DEPTH: 0
+  # No --since: it filters the go module's packages and breaks building the Go-SDK ci-flow module it depends on.
   script:
-    - >-
-      dagger --progress=plain -W . check --env "$[[ inputs.environment ]]"
-      ${CI_MERGE_REQUEST_DIFF_BASE_SHA:+--since=$CI_MERGE_REQUEST_DIFF_BASE_SHA}
+    - dagger --progress=plain -W . check --env "$[[ inputs.environment ]]"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_TAG

@@ -95,10 +95,10 @@ jobs:
       - name: dagger check
         env:
           INPUT_ENV: ${{ inputs.environment }}
-          BASE_REF: ${{ github.base_ref }}
+        # No --since: it filters the go module's packages and breaks building the Go-SDK ci-flow module it depends on.
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          dagger --progress=plain -W . check --env "$INPUT_ENV" ${BASE_REF:+--since=origin/$BASE_REF}
+          dagger --progress=plain -W . check --env "$INPUT_ENV"
 
   publish:
     if: inputs.publish

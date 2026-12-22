@@ -66,8 +66,8 @@ type CiFlow struct {
 	// Directories of Rego v0 policies with `_test.rego` tests run by `opa test`, e.g. `["policies/pulumi"]`.
 	// Empty disables the check.
 	RegoPolicies []string
-	// Build tags of integration tests, e.g. `integration`. Empty disables the check: `go test -tags=<tags> ./...`
-	// in the Go toolchain with the Pulumi CLI, next to `integrationServices`.
+	// Build tags of integration tests, e.g. `integration`. Empty disables the check: runs `go test` only on
+	// packages whose file set changes under `-tags=<tags>`, in the Go toolchain with the Pulumi CLI, next to `integrationServices`.
 	IntegrationTags string
 	// Services the integration tests reach, as `<host>:<port>=<image>`, e.g.
 	// `openbao:8200=quay.io/openbao/openbao:2.7.4@sha256:...`; each runs its image's default command.
@@ -330,8 +330,8 @@ func (m *CiFlow) TestRego(ctx context.Context, ws *core.Workspace) error {
 	return err
 }
 
-// Run the Go integration tests (`go test -tags=<integrationTags> ./...`) against `integrationServices`,
-// with the Pulumi CLI on PATH for Automation API tests.
+// Run the Go integration tests (`-tags=<integrationTags>`) on the packages those tags select, against
+// `integrationServices`, with the Pulumi CLI on PATH for Automation API tests.
 //
 // +check
 func (m *CiFlow) TestIntegration(ctx context.Context, ws *core.Workspace) error {
@@ -366,7 +366,14 @@ func (m *CiFlow) TestIntegration(ctx context.Context, ws *core.Workspace) error 
 	_, err := ctr.
 		WithMountedDirectory("/src", ws.Directory(".", gitignore)).
 		WithWorkdir("/src").
-		WithExec([]string{"go", "test", "-count=1", "-tags=" + m.IntegrationTags, "./..."}).
+		WithExec([]string{"sh", "-c", `set -efu
+fmt='{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}|{{.GoFiles}}|{{.CgoFiles}}|{{.TestGoFiles}}|{{.XTestGoFiles}}{{end}}'
+base=$(go list -f "$fmt" ./...)
+tagged=$(go list -tags="$1" -f "$fmt" ./...)
+pkgs=$(printf '%s\n---\n%s\n' "$base" "$tagged" |
+  awk -F'|' '$0 == "---" { t = 1; next } NF < 2 { next } !t { b[$0] = 1; next } !($0 in b) { print $1 }')
+[ -z "$pkgs" ] && exit 0
+exec go test -count=1 -tags="$1" $pkgs`, "sh", m.IntegrationTags}).
 		Sync(ctx)
 	return err
 }

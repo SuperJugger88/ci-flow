@@ -15,8 +15,9 @@ concurrency:
 
 jobs:
   dagger:
-    # GitHub-hosted runner with the engine inside the job.
     uses: ./.github/workflows/dagger.yml
+    secrets:
+      dagger-cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
     # The called workflow's publish job declares these; GitHub requires them even when publish is off.
     permissions:
       contents: read

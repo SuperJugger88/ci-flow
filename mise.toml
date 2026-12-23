@@ -1,3 +1,17 @@
 # Team toolchain for this repository; end environments get theirs from provision/environments (Flox).
 [tools]
 dagger = "1.0.0"
+go = "1.27.5"
+golangci-lint = "2.16.0"
+staticcheck = "2026.2.2"
+zizmor = "1.33.1"
+shellcheck = "0.12.0"
+
+# The CI gate is `dagger check --env ci` (preset + every example as its own repository); this lints what lives here.
+[tasks.check]
+description = "Lint the in-house modules, workflows and scripts with the local toolchain"
+run = [
+  "for m in modules/ci-flow modules/preset-tests; do (cd $m && go vet ./... && golangci-lint run ./... && staticcheck ./...) || exit 1; done",
+  "zizmor .github",
+  "git ls-files -z '*.sh' | xargs -0 shellcheck",
+]

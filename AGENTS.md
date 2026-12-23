@@ -20,5 +20,6 @@ No `dagger.json`, blueprints, toolchains or `dagger call`: use `dagger.toml`, mo
 ## Verify
 
 ```sh
-dagger check --env ci   # preset + every example as its own repository (modules/preset-tests)
+mise run check          # seconds: modules (go vet, golangci-lint, staticcheck), zizmor, shellcheck
+dagger check --env ci   # CI gate: preset + every example as its own repository (modules/preset-tests)
 ```

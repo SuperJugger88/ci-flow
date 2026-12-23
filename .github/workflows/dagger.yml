@@ -1,6 +1,6 @@
 # Reusable workflow: run workspace checks and release images with Dagger.
 # Jobs run in the engine image (it carries the CLI and the engine): they connect to DAGGER_ENGINE when it is
-# set, else to Dagger Cloud (`cloud`) when `dagger-cloud-token` is set, else start the engine inside the job.
+# set, else start the engine inside the job.
 # Nothing is installed at runtime; package proxies come from repository/org variables.
 name: dagger
 
@@ -9,8 +9,8 @@ on:
     inputs:
       engine:
         description: >-
-          DAGGER_ENGINE address of a persistent engine, e.g. tcp://dagger-engine.ci.svc:1234, or `cloud`.
-          Empty selects `cloud` when `dagger-cloud-token` is set, else starts an engine inside the job container.
+          DAGGER_ENGINE address of a persistent engine, e.g. tcp://dagger-engine.ci.svc:1234.
+          Empty starts an engine inside the job container (privileged, cold cache).
         type: string
         default: ""
       image:
@@ -35,9 +35,6 @@ on:
         type: string
         default: ""
     secrets:
-      dagger-cloud-token:
-        description: Dagger Cloud token; selects the managed Dagger Cloud Engine (`cloud`, persistent cache) when `engine` is empty.
-        required: false
       registry-username:
         required: false
       registry-password:
@@ -53,8 +50,7 @@ on:
 permissions: {}
 
 env:
-  DAGGER_ENGINE: ${{ inputs.engine || (secrets.dagger-cloud-token != '' && 'cloud') || '' }}
-  DAGGER_CLOUD_TOKEN: ${{ secrets.dagger-cloud-token }}
+  DAGGER_ENGINE: ${{ inputs.engine }}
   DAGGER_NO_NAG: "1"
   GOPROXY: ${{ vars.GOPROXY }}
   GOSUMDB: ${{ vars.GOSUMDB }}

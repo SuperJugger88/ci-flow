@@ -14,7 +14,7 @@ CI-platform adapters that run the engine image. Same commands on a laptop, an ag
 
 ```toml
 [[include]]
-source = "github.com/superjugger88/ci-flow/_base@v2.9.0"
+source = "github.com/superjugger88/ci-flow/_base@v2.9.1"
 
 # Rust (`dagger/rust` reads Cargo.toml from the git root, so the repository must be a Cargo workspace root):
 # [modules.rust]
@@ -40,19 +40,18 @@ Then pick how checks are triggered:
 
 | Trigger | When | Setup |
 | --- | --- | --- |
-| Dagger Cloud Checks | GitHub / GitLab.com, internet allowed | `dagger cloud checks on`, no CI file |
-| GitLab component | self-hosted GitLab, air-gapped | `include: component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.9.0`; `DAGGER_ENGINE` as a group CI/CD variable |
-| GitHub reusable workflow | GitHub-hosted runners, or self-hosted with an engine | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.9.0` |
+| GitLab component | self-hosted GitLab, air-gapped | `include: component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.9.1`; `DAGGER_ENGINE` as a group CI/CD variable |
+| GitHub reusable workflow | GitHub-hosted runners, or self-hosted with an engine | `uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.9.1` |
 
 The adapters install nothing: the job image is the engine image, which ships the CLI and the engine.
 With `engine` set (GitLab always, through `DAGGER_ENGINE`), the job connects to a persistent engine whose
-cache every pipeline shares. On GitHub-hosted runners, passing `DAGGER_CLOUD_TOKEN` selects Dagger Cloud's
-persistent engine (`DAGGER_ENGINE=cloud`); without it, the job starts an engine inside its own privileged container.
+cache every pipeline shares. On GitHub-hosted runners the job starts an engine inside its own privileged
+container, with a cold cache on every run.
 
 ```yaml
 # .gitlab-ci.yml (DAGGER_ENGINE, package proxies and signing come from group CI/CD variables)
 include:
-  - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.9.0
+  - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.9.1
     inputs:
       github-repository: superjugger88/iac   # optional: report the pipeline to GitHub
 ```
@@ -67,11 +66,9 @@ GitLab group `homelab` (projects and token from `iac`). With `github-repository`
 # .github/workflows/ci.yml
 jobs:
   dagger:
-    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.9.0
+    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@v2.9.1
     with:
       publish: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' }}
-    secrets:
-      dagger-cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
     permissions:
       contents: read
       packages: write
@@ -100,8 +97,7 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 
 | Variable | Used by |
 | --- | --- |
-| `DAGGER_ENGINE` | CLI → persistent engine (unset on GitHub-hosted runners: `cloud` when `DAGGER_CLOUD_TOKEN` is set, else the job's own engine) |
-| `DAGGER_CLOUD_TOKEN` | Dagger Cloud Engine (`DAGGER_ENGINE=cloud`, persistent cache) and traces on GitHub-hosted runners |
+| `DAGGER_ENGINE` | CLI → persistent engine (unset on GitHub-hosted runners and laptops: the CLI runs its own engine) |
 | `GOPROXY`, `GOSUMDB` | `dagger/go` downloads, golangci-lint, staticcheck, Dockerfile builds |
 | `NPM_CONFIG_REGISTRY` | `dagger/vitest`, Dockerfile builds |
 | `UV_DEFAULT_INDEX` | ruff, pytest, uv, ty, Dockerfile builds |
@@ -156,7 +152,8 @@ as a CI/CD (group/org) variable or in the shell. Unset means the upstream defaul
 ## Verify
 
 ```sh
-dagger check --env ci                                    # preset + every example as its own repository
+mise run check                                           # seconds, local toolchain: modules, zizmor, shellcheck
+dagger check --env ci                                    # CI gate: preset + every example as its own repository
 dagger check --env ci 'dag://#PresetTestsConsumer.check&preset-tests-consumer=examples/rust-service'
 ```
 

@@ -1,7 +1,7 @@
 # GitLab CI/CD component: run workspace checks and release images on a self-hosted Dagger engine.
 #
 #   include:
-#     - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.9.0
+#     - component: $CI_SERVER_FQDN/homelab/ci-flow/dagger@v2.9.1
 #
 # The job only connects the CLI to a persistent engine: the DAGGER_ENGINE CI/CD variable (group or
 # instance), which outranks the `engine` input as every settings variable outranks job variables.
